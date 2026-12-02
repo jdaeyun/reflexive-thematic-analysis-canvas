@@ -35,7 +35,9 @@ app/js/refi-qda.js     REFI-QDA .qdpx export / import
 app/js/app.js          start-up (→ window.taReady), tabs, setup, backup / restore / reset, dialogs, other-tab warning
 samples/               fictional files in every format; tutorial/ (practice data for the 101); revision/ (.docx pairs)
 site/                  website: {ja,en}/index.html, 101.html (入門), guide.html, rtarg.html; assets/
-tests/                 unit + scenario (logic.js in Node), inventory (save rules), app.test.cjs (Playwright, file://)
+tests/                 unit + scenario (logic.js in Node), inventory (save rules), typecheck, app.test.cjs (Playwright,
+                       file://); fixtures/ (backups made by earlier releases: never edit by hand)
+types/                 globals.d.ts for the type check (vendor globals, Op / EntryInput); tsconfig.json at the root
 tools/                 dev/list-operations.mjs (inventory), sync-version.mjs, site-screenshots.cjs,
                        make-revision-samples.cjs, copy-vendor.mjs, OFFLINE-README.txt
 docs/                  operations-inventory.md (generated); rtarg-mapping*.md (stubs → site)
@@ -45,8 +47,9 @@ docs/                  operations-inventory.md (generated); rtarg-mapping*.md (s
 
 - Once: `npm install`, `npx playwright install chromium` (or `CHROMIUM_PATH=/path/to/chromium npm test`).
 - `node --test tests/unit.test.cjs tests/scenario.test.cjs` runs the Node tests alone (seconds, no browser).
-- `npm test`: unit, scenario and inventory tests (Node) and the browser tests. `npm run inventory` after changing code that
-  writes, logs or records an Undo step (npm test fails while the inventory is out of date).
+- `npm test`: unit, scenario and inventory tests, the type check (`npm run typecheck`) and the browser tests.
+  `npm run inventory` after changing code that writes, logs or records an Undo step (npm test fails while it is out of
+  date). Other engines: `TA_BROWSER=firefox TA_HTTP=1 node --test tests/app.test.cjs` (CI runs Firefox and WebKit).
 - `npm run css` after using a Tailwind class that appears nowhere else; `node tools/site-screenshots.cjs` after a visible
   UI change; `npm run serve` to try it over http (and double-click `ta_canvas.html` for file://).
 
@@ -61,6 +64,8 @@ Code
   start-up, repairing what needs no decision, and before a backup]. A new kind of reference or range gets a rule there.
 - Storage keys only through `lsGet` / `lsSet` / `lsRemove` [T]. `escapeHtml()` on every user value put into HTML; data from
   outside goes through `sanitizeProjectData()`.
+- Backups say `format: PROJECT_FORMAT`; restore runs `upgradeProjectData()`. Changing a stored shape: raise the format,
+  add a step and a fixture made by the previous release (ARCHITECTURE.md §4.5) [T].
 - `doc.text` is fixed at import; only `applyRevision()` (revise.js) changes it. Offsets are UTF-16 in the NFC text;
   .qdpx positions are code points.
 - One save path: build copies, then `saveChange(ops, entries)` (records + log entries in one transaction; `state` follows);
@@ -78,6 +83,8 @@ Code
 Interface
 - Every UI string through `tr()` with the key in BOTH messages files [T]; static HTML uses data-i18n*.
 - Fits 1024 px and up in both languages [T]; dialogs are `.ta-modal` (focus in, back, Esc) [T]; textareas auto-grow.
+- No `alert` / `confirm` / `prompt` [T]: `askConfirm()` / `showNotice()`; a deletion Undo can reverse does not ask, it calls
+  `undoToast()`. Views only draw: buttons carry `data-action`, run by one `delegateActions()` listener per view [T].
 
 Stance (reflexive TA)
 - Reflexive notes are never required (`promptNote()` after significant decisions only). Prevalence counts hidden unless

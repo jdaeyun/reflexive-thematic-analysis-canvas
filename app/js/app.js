@@ -360,23 +360,31 @@ function watchOtherTabs() {
   if (!banner) return;
   const ch = new BroadcastChannel(`ta-tabs-${TA_DB_NAME}`);
   const me = uid('tab');
-  const others = new Set();
+  const others = new Map(); // tab id → when it was last heard from
+  const BEAT = 10000, GONE = 25000; // a tab that has said nothing for GONE ms is taken as closed (its “bye” can be lost)
   let dismissed = false;
   const refresh = () => {
+    const now = Date.now();
+    for (const [id, t] of others) if (now - t > GONE) others.delete(id);
     const show = others.size > 0 && !dismissed;
     banner.classList.toggle('hidden', !show);
     banner.classList.toggle('flex', show);
   };
+  const send = (type) => { try { ch.postMessage({ type, from: me }); } catch (err) { /* channel closed */ } };
   ch.onmessage = (e) => {
     const m = e.data;
     if (!m || m.from === me) return;
-    if (m.type === 'hello') { if (!others.has(m.from)) dismissed = false; others.add(m.from); ch.postMessage({ type: 'present', from: me }); }
-    else if (m.type === 'present') others.add(m.from);
+    if (m.type === 'hello') { if (!others.has(m.from)) dismissed = false; others.set(m.from, Date.now()); send('present'); }
+    else if (m.type === 'present') others.set(m.from, Date.now());
     else if (m.type === 'bye') others.delete(m.from);
     refresh();
   };
-  ch.postMessage({ type: 'hello', from: me });
-  window.addEventListener('pagehide', () => { try { ch.postMessage({ type: 'bye', from: me }); } catch (err) { /* channel closed */ } });
+  send('hello');
+  setInterval(() => { send('present'); refresh(); }, BEAT);
+  // Some browsers drop a message sent while the page is going away: say it as early as possible too
+  window.addEventListener('beforeunload', () => send('bye'));
+  window.addEventListener('pagehide', () => send('bye'));
+  window.addEventListener('pageshow', (e) => { if (e.persisted) send('hello'); }); // back from the browser's page cache
   document.getElementById('multiTabDismissBtn').onclick = () => { dismissed = true; refresh(); };
 }
 

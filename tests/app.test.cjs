@@ -38,6 +38,7 @@ function autoAnswer() {
   window.__askAnswer = true;
   document.addEventListener('DOMContentLoaded', () => {
     const m = document.getElementById('askModal');
+    if (!m) return; // another document (the blank page a browser starts with)
     new MutationObserver(() => {
       if (m.classList.contains('hidden')) return;
       window.__asked.push(document.getElementById('askMessage').textContent);
