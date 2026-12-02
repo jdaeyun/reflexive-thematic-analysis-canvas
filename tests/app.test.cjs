@@ -1122,3 +1122,28 @@ test('buttons work through data-action after re-renders (clicks on the real elem
   assert.deepEqual(errors, []);
   await close();
 });
+
+test('a backup from v0.10 (project format 1, tests/fixtures) restores with everything in it', async () => {
+  const { page, close } = await openApp();
+  const fixture = require('./fixtures/project-format-1.json');
+  const r = await page.evaluate(async (json) => {
+    await restoreProject(new File([json], 'v0.10.json'));
+    const key = state.segments.find(s => s.key);
+    return {
+      counts: Object.fromEntries(COLLECTIONS.filter(c => c !== 'logs').map(c => [c, state[c].length])),
+      name: state.meta.name, links: (state.meta.mapLinks || []).length, left: state.themes.flatMap(t => t.excludedSegIds || []).length,
+      key: key?.text, snap: state.logs.filter(l => l.snapshot).length, restored: state.logs.some(l => l.ak === 'log.restored')
+    };
+  }, JSON.stringify(fixture));
+  for (const c of ['docs', 'segments', 'ptags', 'codes', 'themes', 'participants']) assert.equal(r.counts[c], fixture[c].length, c);
+  assert.equal(r.name, 'Fixture project');
+  assert.equal(r.links, 1);
+  assert.equal(r.left, 1);
+  assert.equal(r.key, 'Later the group helped me, slowly.');
+  assert.ok(r.snap >= 1);
+  assert.ok(r.restored);
+  // and a backup made now says its format
+  const now = await page.evaluate(async () => { let out = null; const o = downloadBlob; downloadBlob = async b => { out = await b.text(); }; await backupProject(); downloadBlob = o; return JSON.parse(out); });
+  assert.equal(now.format, await page.evaluate(() => PROJECT_FORMAT));
+  await close();
+});

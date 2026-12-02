@@ -137,7 +137,7 @@ async function backupProject() {
   flushAllPendingSaves(); // the backup includes what was typed a moment ago
   await checkProjectIntegrity(); // reported, never blocking: a backup is most useful exactly when something is wrong
   const meta = { ...state.meta, lastBackupAt: Date.now() }; // in the backup too: a restored project shows when that copy was made
-  const payload = { app: 'reflexive-thematic-analysis-canvas', schema: 1, appVersion: window.TA_CANVAS?.version || '', exportedAt: new Date().toISOString(), exportedBy: state.researcherId || '', meta };
+  const payload = { app: 'reflexive-thematic-analysis-canvas', format: PROJECT_FORMAT, appVersion: window.TA_CANVAS?.version || '', exportedAt: new Date().toISOString(), exportedBy: state.researcherId || '', meta };
   for (const c of COLLECTIONS) payload[c] = state[c];
   downloadBlob(new Blob([JSON.stringify(payload, null, 1)], { type: 'application/json' }), `${safeFileStem()}_${new Date().toISOString().slice(0, 10)}.json`);
   await saveChange([{ store: 'meta', put: meta }]); // a backup changes nothing in the analysis: no entry
@@ -164,7 +164,7 @@ async function backupWithoutTexts() {
   flushAllPendingSaves();
   const meta = { ...state.meta, lastBackupAt: Date.now() };
   const stamp = new Date().toISOString().slice(0, 10);
-  const base = { schema: 1, appVersion: window.TA_CANVAS?.version || '', exportedAt: new Date().toISOString(), exportedBy: state.researcherId || '' };
+  const base = { format: PROJECT_FORMAT, appVersion: window.TA_CANVAS?.version || '', exportedAt: new Date().toISOString(), exportedBy: state.researcherId || '' };
   const analysis = { app: 'reflexive-thematic-analysis-canvas', textless: true, ...base, meta };
   for (const c of COLLECTIONS) analysis[c] = state[c];
   analysis.docs = state.docs.map(({ text, ...d }) => ({ ...d, textFingerprint: textFingerprint(text) }));
@@ -250,8 +250,11 @@ function reconnectTexts(data) {
 async function restoreProject(file) {
   let data;
   try { data = JSON.parse(await file.text()); } catch (e) { await showNotice(tr('restore.invalidJson')); return; }
-  // 'thematic-analysis-canvas': backups made before the app was renamed (v0.1 beta)
-  if (!['reflexive-thematic-analysis-canvas', 'thematic-analysis-canvas'].includes(data.app)) { await showNotice(tr('restore.notBackup')); return; }
+  // Older backups are brought up to this version's format first (upgradeProjectData, logic.js)
+  const up = upgradeProjectData(data);
+  if (up.error === 'notBackup') { await showNotice(tr('restore.notBackup')); return; }
+  if (up.error === 'newer') { await showNotice(tr('restore.newer', { format: up.format })); return; }
+  data = up.data;
   if (!await askConfirm(tr('restore.confirm', { name: data.meta?.name || file.name }))) return;
   if (data.textless) {
     data = await reconnectTexts(data);

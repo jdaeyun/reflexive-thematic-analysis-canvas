@@ -195,7 +195,7 @@ I18N.ja = {
   'integrity.problems': 'プロジェクトのデータに {n} 件の問題が見つかりました（詳細はブラウザのコンソール）。バックアップを取り、GitHub で知らせてください。',
   'log.keySet': '抜粋を代表抜粋（★）にした', 'log.keyUnset': '代表抜粋（★）を外した',
   'restore.failed': 'バックアップをこのブラウザに書き込めませんでした（{error}）。何も変更されていません。現在のプロジェクトはそのまま残っています。', 'reset.failed': 'プロジェクトをリセットできませんでした（{error}）。何も変更されていません。',
-  'restore.invalidJson': '正しい JSON ファイルではありません。', 'restore.notBackup': 'このファイルは Reflexive Thematic Analysis Canvas のバックアップではありません。',
+  'restore.invalidJson': '正しい JSON ファイルではありません。', 'restore.notBackup': 'このファイルは Reflexive Thematic Analysis Canvas のバックアップではありません。', 'restore.newer': 'このバックアップは、より新しいバージョンのアプリで作られています（プロジェクト形式 {format}）。そのバージョンで開くか、このアプリを更新してください。',
   'restore.confirm': '現在のプロジェクトを「{name}」で置き換えますか？ このブラウザにある現在のプロジェクトは上書きされます。', 'toast.restored': 'プロジェクトを復元しました',
   'reset.confirm1': '新しい空のプロジェクトを始めますか？ このブラウザのデータはすべて削除されます。必要なら先にバックアップを取ってください。',
   'reset.confirm2': '文書・コード・テーマ・分析の記録をすべて削除します。本当によろしいですか？',

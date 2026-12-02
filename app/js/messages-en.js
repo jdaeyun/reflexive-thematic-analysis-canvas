@@ -212,7 +212,7 @@ I18N.en = {
   'integrity.problems': '{n} problem(s) found in the project data (details in the browser console). Please make a backup and report it on GitHub.',
   'log.keySet': 'Marked an extract as a key extract (★)', 'log.keyUnset': 'Unmarked a key extract (★)',
   'restore.failed': 'The backup could not be written to this browser ({error}). Nothing was changed: your current project is still here.', 'reset.failed': 'The project could not be reset ({error}). Nothing was changed.',
-  'restore.invalidJson': 'This is not a valid JSON file.', 'restore.notBackup': 'This file is not a Reflexive Thematic Analysis Canvas backup.',
+  'restore.invalidJson': 'This is not a valid JSON file.', 'restore.notBackup': 'This file is not a Reflexive Thematic Analysis Canvas backup.', 'restore.newer': 'This backup was made by a newer version of the app (project format {format}). Open it with that version, or update this copy of the app.',
   'restore.confirm': 'Replace the current project with “{name}”? The current project in this browser is overwritten.', 'toast.restored': 'Project restored',
   'reset.confirm1': 'Start a new, empty project? Everything in this browser is deleted. Make a backup first if you need it.',
   'reset.confirm2': 'Really delete all documents, codes, themes and the analysis record?',

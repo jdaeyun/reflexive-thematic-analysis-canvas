@@ -80,6 +80,25 @@ function defaultMeta() {
   return { id: 'project', name: '', question: '', approach: 'reflexive', createdAt: Date.now() };
 }
 
+// The format of a project file (backup). Raise it when the shape of stored records changes, and add the step from the
+// format before to FORMAT_STEPS: a backup from any earlier version then opens (tests/fixtures holds one of each format).
+// Backups say `format`; those made before it existed (v0.10.x and earlier) say `schema: 1`, which is format 1.
+const PROJECT_FORMAT = 1;
+const FORMAT_STEPS = {
+  // 1: (data) => data,   // from format 1 to 2, when there is a format 2
+};
+const PROJECT_APPS = ['reflexive-thematic-analysis-canvas', 'thematic-analysis-canvas']; // the second: v0.1 beta, before the rename
+// → { data, from } brought up to PROJECT_FORMAT, or { error: 'notBackup' | 'newer', format }. Pure: data is not changed.
+function upgradeProjectData(input) {
+  if (!input || typeof input !== 'object' || !PROJECT_APPS.includes(input.app)) return { error: 'notBackup' };
+  const from = Number.isInteger(input.format) ? input.format : Number.isInteger(input.schema) ? input.schema : 1;
+  if (from > PROJECT_FORMAT) return { error: 'newer', format: from };
+  let data = JSON.parse(JSON.stringify(input));
+  for (let f = from; f < PROJECT_FORMAT; f++) data = FORMAT_STEPS[f](data);
+  data.format = PROJECT_FORMAT;
+  return { data, from };
+}
+
 function sanitizeProjectData(data) {
   const str = v => (typeof v === 'string' ? v : v == null ? '' : String(v));
   const int = v => (Number.isFinite(Number(v)) ? Math.max(0, Math.floor(Number(v))) : NaN);
