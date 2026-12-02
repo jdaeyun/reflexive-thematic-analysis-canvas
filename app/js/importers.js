@@ -24,28 +24,6 @@ function decodeTextBytes(buf) {
   }
 }
 
-// Normalise line breaks, drop empty lines, and build one block per remaining line.
-// Speaker-turn transcripts are line based, and .docx/.doc paragraphs become lines too.
-// Unicode NFC first (e.g. が, not か + combining ゛, as text from macOS sometimes arrives): the text is fixed from
-// here on and every offset points into it, so this is the only moment it can be done. (.qdpx keeps its text as is:
-// its coding positions refer to the original.)
-function textToDoc(raw) {
-  const lines = String(raw).normalize('NFC')
-    .replace(/\r\n?/g, '\n')
-    .replace(/[\u000b\u000c\u2028\u2029]/g, '\n')
-    .replace(/ /g, ' ')
-    .split('\n')
-    .map(l => l.replace(/[\t ]+$/g, ''))
-    .filter(l => l.trim() !== '');
-  let text = '';
-  const blocks = [];
-  lines.forEach((line, i) => {
-    if (i > 0) text += '\n';
-    blocks.push({ s: text.length, e: text.length + line.length, label: '' });
-    text += line;
-  });
-  return { text, blocks };
-}
 
 // ========================================================
 // .doc (Word 97–2003) — OLE compound file + piece table

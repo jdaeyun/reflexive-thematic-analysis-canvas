@@ -106,8 +106,33 @@ async function saveProjectModal() {
 // ========================================================
 // BACKUP / RESTORE / RESET
 // ========================================================
+// The project's rules (checkInvariants, logic.js), checked at start-up and before a backup. What can be repaired without
+// a decision is repaired and logged: links to records that are gone (repairReferences) and an extract's copy of its text
+// that no longer matches the document. Anything else is reported (console + a notice): the data are left as they are.
+async function checkProjectIntegrity({ repair = false } = {}) {
+  let problems = checkInvariants(state);
+  if (!problems.length) return problems;
+  if (repair) {
+    const n = problems.length;
+    for (const p of problems.filter(x => x.rule === 'segment-text')) {
+      const seg = state.segments.find(s => s.id === p.id), doc = seg && docById(seg.docId);
+      if (seg && doc) seg.text = doc.text.slice(seg.s, seg.e);
+    }
+    repairReferences();
+    try { await dbReplaceProject(state, state.meta); } catch (e) { console.error('integrity repair', e); }
+    problems = checkInvariants(state);
+    if (problems.length < n) await recordLog({ category: 'system', ak: 'log.integrityRepaired', ap: { n: n - problems.length } });
+  }
+  if (problems.length) {
+    console.warn('Project rules not kept:', problems);
+    showToast(tr('integrity.problems', { n: problems.length }), 'error');
+  }
+  return problems;
+}
+
 async function backupProject() {
   flushAllPendingSaves(); // the backup includes what was typed a moment ago
+  await checkProjectIntegrity(); // reported, never blocking: a backup is most useful exactly when something is wrong
   state.meta.lastBackupAt = Date.now(); // saved in the backup too: a restored project shows when that copy was made
   const payload = { app: 'reflexive-thematic-analysis-canvas', schema: 1, appVersion: window.TA_CANVAS?.version || '', exportedAt: new Date().toISOString(), exportedBy: state.researcherId || '', meta: state.meta };
   for (const c of COLLECTIONS) payload[c] = state[c];
@@ -565,6 +590,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   updateAuditBadge();
   updateUndoButton();
   setInterval(renderLastBackup, 60000); // keep "… ago" current
+  await checkProjectIntegrity({ repair: true });
   if (!state.meta.name && !state.docs.length) openProjectModal();
   window.taReady = true; // start-up finished (the browser tests wait for this)
 });

@@ -8,164 +8,10 @@
 // For a missed pseudonym the old wording is never written to the record, the quotes in the record are corrected too,
 // and undo is cleared (an undo would bring the name back).
 
-// ---- Diff (Myers, O((N+M)·D)) over two arrays; returns runs of '=', '-', '+' with lengths in elements ----
-function myersDiff(a, b, maxD = 4000) {
-  const n = a.length, m = b.length, max = n + m;
-  const v = new Map([[1, 0]]);
-  const trace = [];
-  for (let d = 0; d <= Math.min(max, maxD); d++) {
-    trace.push(new Map(v));
-    for (let k = -d; k <= d; k += 2) {
-      let x = (k === -d || (k !== d && (v.get(k - 1) ?? -1) < (v.get(k + 1) ?? -1))) ? (v.get(k + 1) ?? 0) : (v.get(k - 1) ?? 0) + 1;
-      let y = x - k;
-      while (x < n && y < m && a[x] === b[y]) { x++; y++; }
-      v.set(k, x);
-      if (x >= n && y >= m) return backtrack(trace, n, m);
-    }
-  }
-  return null; // too different: the caller treats the whole range as replaced
-}
-function backtrack(trace, n, m) {
-  const runs = [];
-  const push = (t) => { const last = runs[0]; if (last && last.t === t) last.n++; else runs.unshift({ t, n: 1 }); };
-  let x = n, y = m;
-  for (let d = trace.length - 1; d >= 0 && (x > 0 || y > 0); d--) {
-    const v = trace[d], k = x - y;
-    const prevK = (k === -d || (k !== d && (v.get(k - 1) ?? -1) < (v.get(k + 1) ?? -1))) ? k + 1 : k - 1;
-    const prevX = v.get(prevK) ?? 0, prevY = prevX - prevK;
-    while (x > prevX && y > prevY) { push('='); x--; y--; }
-    if (d > 0) { if (x === prevX) push('+'); else push('-'); }
-    x = prevX; y = prevY;
-  }
-  while (x > 0 && y > 0) { push('='); x--; y--; }
-  return runs;
-}
 
-// Character-level edit script between two texts: [{ eq: true, o, n } | { eq: false, o, n }] (o, n = lengths in old / new)
-function textEditScript(oldText, newText) {
-  const ops = [];
-  const add = (eq, o, n) => {
-    if (!o && !n) return;
-    const last = ops[ops.length - 1];
-    if (last && last.eq === eq) { last.o += o; last.n += n; } else ops.push({ eq, o, n });
-  };
-  const charDiff = (a, b) => {
-    // common prefix / suffix first, then Myers on what is left (small for corrections)
-    let p = 0;
-    while (p < a.length && p < b.length && a[p] === b[p]) p++;
-    let s = 0;
-    while (s < a.length - p && s < b.length - p && a[a.length - 1 - s] === b[b.length - 1 - s]) s++;
-    add(true, p, p);
-    const am = a.slice(p, a.length - s), bm = b.slice(p, b.length - s);
-    // Myers on code points (a surrogate pair is never split), lengths converted back to UTF-16
-    const A = [...am], B = [...bm];
-    const runs = (A.length && B.length) ? myersDiff(A, B, 1500) : null;
-    if (runs) {
-      let i = 0, j = 0;
-      for (const r of runs) {
-        if (r.t === '=') { const t = A.slice(i, i + r.n).join(''); add(true, t.length, t.length); i += r.n; j += r.n; }
-        else if (r.t === '-') { add(false, A.slice(i, i + r.n).join('').length, 0); i += r.n; }
-        else { add(false, 0, B.slice(j, j + r.n).join('').length); j += r.n; }
-      }
-    } else {
-      // Too different to align character by character: fine for a short replaced phrase, but a long one would pull
-      // every extract inside it onto the whole replacement, so the caller refuses it
-      if (A.length && B.length && (A.length > 400 || B.length > 400)) ops.tooDifferent = true;
-      add(false, am.length, bm.length);
-    }
-    add(true, s, s);
-  };
-  // Lines first: unchanged lines are matched cheaply, characters are compared only inside changed stretches
-  const split = t => t.split(/(?<=\n)/);
-  const A = split(oldText), B = split(newText);
-  const runs = myersDiff(A, B, 1500);
-  if (!runs) { ops.tooDifferent = true; return ops; }
-  let i = 0, j = 0, pendO = '', pendN = '';
-  const flush = () => { if (pendO || pendN) charDiff(pendO, pendN); pendO = ''; pendN = ''; };
-  for (const r of runs) {
-    if (r.t === '=') {
-      flush();
-      const t = A.slice(i, i + r.n).join('');
-      add(true, t.length, t.length);
-      i += r.n; j += r.n;
-    } else if (r.t === '-') { pendO += A.slice(i, i + r.n).join(''); i += r.n; }
-    else { pendN += B.slice(j, j + r.n).join(''); j += r.n; }
-  }
-  flush();
-  return mergeNearbyChanges(ops, oldText);
-}
 
-// A character diff matches stray letters inside a replaced name ("Mr Tanaka" → "[Senior nurse]" shares a, n …).
-// Two changes separated only by a short or within-word stretch are one change, as a person would read it.
-function mergeNearbyChanges(ops, oldText) {
-  const out = [];
-  let o = 0;
-  for (let i = 0; i < ops.length; i++) {
-    const op = { ...ops[i] };
-    const prev = out[out.length - 1], next = ops[i + 1];
-    if (op.eq && prev && !prev.eq && next && !next.eq) {
-      const between = oldText.slice(o, o + op.o);
-      if (op.o <= 4 || !/[\s\p{P}]/u.test(between)) { prev.o += op.o; prev.n += op.n; o += op.o; continue; }
-    }
-    if (!op.eq && prev && !prev.eq) { prev.o += op.o; prev.n += op.n; }
-    else out.push(op);
-    o += op.o;
-  }
-  if (ops.tooDifferent) out.tooDifferent = true;
-  return out;
-}
 
-// Maps old offsets to new ones. start(): a start inside a replaced stretch goes to the start of its replacement and
-// skips a pure insertion at that point; end(): an end inside a replaced stretch goes to the end of its replacement
-// and stops before a pure insertion. A range that was only deleted collapses (start >= end).
-function offsetMapper(ops) {
-  return {
-    start(p) {
-      let o = 0, n = 0;
-      for (const op of ops) {
-        if (op.eq) { if (p < o + op.o) return n + (p - o); }
-        else if (op.o > 0 && p < o + op.o) return n;
-        o += op.o; n += op.n;
-      }
-      return n;
-    },
-    end(p) {
-      let o = 0, n = 0;
-      for (const op of ops) {
-        if (op.eq) { if (p <= o + op.o) return n + (p - o); }
-        else if (op.o > 0 && p <= o + op.o && p > o) return n + op.n;
-        o += op.o; n += op.n;
-      }
-      return n;
-    }
-  };
-}
 
-// The replaced wordings, widened to whole words for Latin script (so "Yamada" → "Yamamoto" is one pair, not "da" → "moto")
-const REVISE_WORD = /[A-Za-z0-9À-ɏ]/;
-function changedFragments(oldText, newText, ops) {
-  const out = [];
-  let o = 0, n = 0;
-  ops.forEach((op, idx) => {
-    if (!op.eq) {
-      let o0 = o, o1 = o + op.o, n0 = n, n1 = n + op.n;
-      const prevEq = idx > 0 && ops[idx - 1].eq ? ops[idx - 1].o : 0;
-      const nextEq = idx < ops.length - 1 && ops[idx + 1].eq ? ops[idx + 1].o : 0;
-      let k = 0;
-      while (k < prevEq && REVISE_WORD.test(oldText[o0 - k - 1] || '') && (REVISE_WORD.test(oldText[o0] || '') || REVISE_WORD.test(newText[n0] || '') || o0 === o1)) k++;
-      o0 -= k; n0 -= k;
-      let j = 0;
-      while (j < nextEq && REVISE_WORD.test(oldText[o1 + j] || '') && (REVISE_WORD.test(oldText[o1 - 1] || '') || REVISE_WORD.test(newText[n1 - 1] || ''))) j++;
-      o1 += j; n1 += j;
-      // shared whitespace at either end is not part of the change
-      while (o1 > o0 && n1 > n0 && /\s/.test(oldText[o1 - 1]) && oldText[o1 - 1] === newText[n1 - 1]) { o1--; n1--; }
-      while (o1 > o0 && n1 > n0 && /\s/.test(oldText[o0]) && oldText[o0] === newText[n0]) { o0++; n0++; }
-      out.push({ from: oldText.slice(o0, o1), to: newText.slice(n0, n1), at: o0, inserted: op.o === 0 });
-    }
-    o += op.o; n += op.n;
-  });
-  return out;
-}
 
 // ---- Plan: what the corrected version would do, before anything changes ----
 function planRevision(doc, newText, newBlocks) {
@@ -177,7 +23,7 @@ function planRevision(doc, newText, newBlocks) {
     const text = s < e ? newText.slice(s, e) : '';
     return { seg, s, e, text, status: s >= e ? 'lost' : text === seg.text ? 'same' : 'changed' };
   });
-  const ptags = state.ptags.filter(p => p.docId === doc.id).map(pt => ({ pt, s: map.start(pt.s), e: map.end(pt.e) }));
+  const ptags = mapSpeakerRanges(state.ptags.filter(p => p.docId === doc.id), map);
   const fragments = changedFragments(doc.text, newText, ops);
   // Old wordings worth looking for elsewhere (at least two characters: a single letter is everywhere)
   const removed = [...new Set(fragments.filter(f => !f.inserted).map(f => f.from.trim()).filter(f => [...f].length >= 2))];
@@ -232,10 +78,11 @@ async function applyRevision(plan, reason, note = '', { replaceInWritings = reas
     } else byRange.set(key, x.seg);
   }
   state.segments = state.segments.filter(s => !lost.has(s.id));
-  // Speaker tags follow the same mapping (they cannot start to overlap: the mapping keeps the order)
-  const goneTags = new Set();
-  for (const x of plan.ptags) { if (x.s >= x.e) goneTags.add(x.pt.id); else Object.assign(x.pt, { s: x.s, e: x.e }); }
-  state.ptags = state.ptags.filter(p => !goneTags.has(p.id));
+  // Speaker tags follow the same mapping; where a replacement spans two speakers, mapSpeakerRanges (logic.js) keeps them
+  // from overlapping. A tag left empty is removed.
+  const kept = new Set(plan.ptags.map(x => x.pt.id));
+  for (const x of plan.ptags) Object.assign(x.pt, { s: x.s, e: x.e });
+  state.ptags = state.ptags.filter(p => p.docId !== doc.id || kept.has(p.id));
 
   if (pseudo) {
     // Quotes the app wrote into the record (and journal context) are corrected; what the researcher wrote only if chosen

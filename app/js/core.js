@@ -94,20 +94,6 @@ async function dbDeleteMany(store, keys) {
     tx.onabort = () => { flashSaveStatus('error'); reject(tx.error || new Error('IndexedDB transaction aborted')); };
   });
 }
-// Fingerprint of a document's text (length + two 32-bit hashes), used to reconnect a backup made without document
-// texts to the texts file or the original files. Not a security measure: it only tells whether two texts are the same.
-function textFingerprint(text) {
-  const s = String(text || '');
-  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    h1 = Math.imul(h1 ^ c, 2654435761);
-    h2 = Math.imul(h2 ^ c, 1597334677);
-  }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-  return `${s.length}:${(h2 >>> 0).toString(16).padStart(8, '0')}${(h1 >>> 0).toString(16).padStart(8, '0')}`;
-}
 
 // Replaces the whole project (every collection + meta) in ONE transaction: if anything fails (quota, a bad item),
 // IndexedDB rolls all of it back and the project that was there stays as it was. Used by Restore and Reset.
@@ -177,8 +163,6 @@ const state = {
 
 const COLLECTIONS = ['docs', 'segments', 'ptags', 'codes', 'themes', 'participants', 'logs'];
 
-const CODE_COLORS = ['#f59e0b', '#10b981', '#3b82f6', '#ec4899', '#8b5cf6', '#ef4444', '#14b8a6', '#f97316', '#6366f1', '#84cc16', '#06b6d4', '#d946ef'];
-const PARTICIPANT_COLORS = ['#0f766e', '#7c3aed', '#b45309', '#be123c', '#1d4ed8', '#4d7c0f', '#a21caf', '#0369a1'];
 
 // Highlight strength for coded text: background opacity (one code / several codes) and the coloured underline
 // stripes (opacity, thickness in px). 'soft' and 'underline' are for long reading sessions.
@@ -339,38 +323,12 @@ function participantLabels(ids) {
 function segmentsForCode(codeId) {
   return state.segments.filter(s => s.codeIds.includes(codeId));
 }
-function themeAndDescendantIds(themeId) {
-  const out = [themeId];
-  for (const t of state.themes) if (t.parentId === themeId) out.push(...themeAndDescendantIds(t.id));
-  return out;
-}
-function codesForTheme(themeId, includeSub = true) {
-  const ids = includeSub ? themeAndDescendantIds(themeId) : [themeId];
-  return sortedCodes().filter(c => c.themeIds.some(t => ids.includes(t)));
-}
-// A theme is not a box of codes: an extract coded with one of its codes belongs to it unless the researcher set
-// that extract aside from this theme (theme.excludedSegIds — a review decision, logged). With includeSub, a subtheme's
-// extracts follow the subtheme's own decisions. Every count, list and export goes through these two functions.
-function themeOwnSegmentIds(themeId) {
-  const t = themeById(themeId);
-  const out = new Set(t?.excludedSegIds || []);
-  const codeIds = new Set(codesForTheme(themeId, false).map(c => c.id));
-  const ids = new Set();
-  for (const s of state.segments) if (!out.has(s.id) && s.codeIds.some(c => codeIds.has(c))) ids.add(s.id);
-  return ids;
-}
-function segmentsForTheme(themeId, includeSub = true) {
-  const ids = new Set();
-  for (const id of includeSub ? themeAndDescendantIds(themeId) : [themeId]) for (const x of themeOwnSegmentIds(id)) ids.add(x);
-  return state.segments.filter(s => ids.has(s.id));
-}
-// Extracts of the theme's own codes that were set aside from it (shown on the card so they can be put back)
-function setAsideSegmentsForTheme(themeId) {
-  const out = new Set(themeById(themeId)?.excludedSegIds || []);
-  if (!out.size) return [];
-  const codeIds = new Set(codesForTheme(themeId, false).map(c => c.id));
-  return state.segments.filter(s => out.has(s.id) && s.codeIds.some(c => codeIds.has(c)));
-}
+// Theme membership: the pure functions in logic.js, on the project in memory
+function themeAndDescendantIds(themeId) { return themeAndDescendantIdsOf(state, themeId); }
+function codesForTheme(themeId, includeSub = true) { return codesForThemeOf(state, themeId, includeSub); }
+function themeOwnSegmentIds(themeId) { return themeOwnSegmentIdsOf(state, themeId); }
+function segmentsForTheme(themeId, includeSub = true) { return segmentsForThemeOf(state, themeId, includeSub); }
+function setAsideSegmentsForTheme(themeId) { return setAsideSegmentsForThemeOf(state, themeId); }
 function coverage(segments) {
   const parts = new Set(), docs = new Set();
   for (const s of segments) {
@@ -511,25 +469,6 @@ function commitUndo() {
   top.diff = diff;
   delete top.before;
 }
-// Three-way merge of one item: fields changed since the undone step keep their current value;
-// arrays of plain values get the step's additions removed and its removals put back.
-function undoMergeItem(before, after, current) {
-  const out = { ...current };
-  for (const k of new Set([...Object.keys(before), ...Object.keys(after), ...Object.keys(current)])) {
-    const b = before[k], a = after[k], c = current[k];
-    const sb = JSON.stringify(b), sa = JSON.stringify(a), sc = JSON.stringify(c);
-    if (sb === sa) continue;           // the step did not touch this field
-    if (sc === sa) {                   // untouched since: put back
-      if (b === undefined) delete out[k]; else out[k] = JSON.parse(sb);
-    } else if (Array.isArray(b) && Array.isArray(a) && Array.isArray(c) && [...b, ...a, ...c].every(x => x === null || typeof x !== 'object')) {
-      const added = a.filter(x => !b.includes(x)), removed = b.filter(x => !a.includes(x));
-      const merged = c.filter(x => !added.includes(x));
-      for (const x of removed) if (!merged.includes(x)) merged.push(x);
-      out[k] = merged;
-    }                                  // otherwise a later edit wins
-  }
-  return out;
-}
 async function performUndo() {
   flushAllPendingSaves(); // text typed just before Ctrl+Z is a later edit: keep it
   commitUndo();
@@ -637,55 +576,7 @@ async function loadAll() {
   for (const c of state.codes) if (!Array.isArray(c.themeIds)) c.themeIds = [];
   for (const s of state.segments) if (!Array.isArray(s.codeIds)) s.codeIds = [];
 }
-function defaultMeta() {
-  return { id: 'project', name: '', question: '', approach: 'reflexive', createdAt: Date.now() };
-}
 
-// Checks a backup (or any project data from outside) before it goes into state: ids end up in HTML attributes and
-// colours in style attributes, so both must have a safe shape. Drops what cannot be used, then repairs references.
-const SAFE_ID = /^[A-Za-z0-9_.:-]{1,100}$/;
-const HEX_COLOR = /^#[0-9a-f]{6}$/i;
-function sanitizeProjectData(data) {
-  const str = v => (typeof v === 'string' ? v : v == null ? '' : String(v));
-  const int = v => (Number.isFinite(Number(v)) ? Math.max(0, Math.floor(Number(v))) : NaN);
-  const num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
-  const ids = v => (Array.isArray(v) ? [...new Set(v.filter(x => typeof x === 'string' && SAFE_ID.test(x)))] : []);
-  const optId = v => (typeof v === 'string' && SAFE_ID.test(v) ? v : null);
-  const plain = v => (v && typeof v === 'object' && !Array.isArray(v));
-  const list = (c) => (Array.isArray(data?.[c]) ? data[c] : []).filter(x => plain(x) && typeof x.id === 'string' && SAFE_ID.test(x.id));
-  const out = {};
-  out.docs = list('docs').filter(d => typeof d.text === 'string').map(d => {
-    const n = d.text.length;
-    const blocks = (Array.isArray(d.blocks) ? d.blocks : []).filter(plain).map(b => ({ ...b, s: int(b.s), e: int(b.e), label: str(b.label) }))
-      .filter(b => b.s <= b.e && b.e <= n);
-    return { ...d, name: str(d.name), kind: str(d.kind), blocks: blocks.length ? blocks : [{ s: 0, e: n, label: '' }], defaultParticipantId: optId(d.defaultParticipantId), note: str(d.note), createdAt: num(d.createdAt, 0) };
-  });
-  const docLen = new Map(out.docs.map(d => [d.id, d.text.length]));
-  const inDoc = x => docLen.has(x.docId) && Number.isFinite(x.s) && Number.isFinite(x.e) && x.s < x.e && x.e <= docLen.get(x.docId);
-  out.segments = list('segments').map(x => ({ ...x, s: int(x.s), e: int(x.e), text: str(x.text), codeIds: ids(x.codeIds), memo: str(x.memo), key: !!x.key, createdAt: num(x.createdAt, 0) })).filter(inDoc);
-  out.ptags = list('ptags').map(x => ({ ...x, s: int(x.s), e: int(x.e), participantId: optId(x.participantId) })).filter(x => inDoc(x) && x.participantId);
-  out.codes = list('codes').map((c, i) => ({ ...c, name: str(c.name).trim() || '—', description: str(c.description), color: HEX_COLOR.test(c.color || '') ? c.color : CODE_COLORS[i % CODE_COLORS.length], themeIds: ids(c.themeIds), createdAt: num(c.createdAt, i) }));
-  out.themes = list('themes').map((t, i) => ({ ...t, name: str(t.name), parentId: optId(t.parentId), status: THEME_STATUS[t.status] ? t.status : 'candidate', excludedSegIds: ids(t.excludedSegIds), definition: str(t.definition), reviewNote: str(t.reviewNote), narrative: str(t.narrative), createdAt: num(t.createdAt, i) }));
-  out.participants = list('participants').map((p, i) => {
-    const attributes = {};
-    if (plain(p.attributes)) for (const [k, v] of Object.entries(p.attributes)) attributes[str(k)] = str(v);
-    return { ...p, label: str(p.label).trim() || '—', role: p.role === 'interviewer' ? 'interviewer' : 'participant', attributes, color: HEX_COLOR.test(p.color || '') ? p.color : PARTICIPANT_COLORS[i % PARTICIPANT_COLORS.length], createdAt: num(p.createdAt, i) };
-  });
-  out.logs = list('logs').map(l => ({ ...l, ts: num(l.ts, 0), category: str(l.category), action: str(l.action), detail: str(l.detail), from: str(l.from), to: str(l.to), by: str(l.by), linkedLogId: optId(l.linkedLogId) || undefined }));
-  // Project setup: built from the defaults, never merged with the project that was open before
-  const meta = defaultMeta();
-  if (plain(data?.meta)) {
-    for (const [k, v] of Object.entries(data.meta)) {
-      if (k === 'id' || k === 'mapLinks') continue;
-      if (v === null || ['string', 'number', 'boolean'].includes(typeof v)) meta[k] = v;
-    }
-    if (Array.isArray(data.meta.mapLinks)) {
-      meta.mapLinks = data.meta.mapLinks.filter(l => plain(l) && SAFE_ID.test(str(l.id)) && optId(l.from) && optId(l.to)).map(l => ({ id: l.id, from: l.from, to: l.to, label: str(l.label) }));
-    }
-  }
-  meta.approach = 'reflexive';
-  return { collections: out, meta };
-}
 
 async function saveMeta() {
   await dbPut('meta', state.meta);

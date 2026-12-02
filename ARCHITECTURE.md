@@ -38,26 +38,27 @@ Today:
  └───────────────▲────────────────────────────────────────────────────────────────────────────┘
                  │ uses
  ┌───────────────┴──────────────────────────────┐  ┌──────────────────────────────────────────┐
- │ core.js                                       │  │ prefs.js · messages-en.js · messages-ja.js│
- │ `state`, IndexedDB (dbPut / dbPutMany /       │  │ i18n.js: lsGet/lsSet, tr(), applyI18n()   │
- │ dbDelete… / dbReplaceProject), recordLog,     │  └──────────────────────────────────────────┘
- │ undo (pushUndo / commitUndo / performUndo),   │
- │ bindPendingCommit / saveSoon, lookups,        │
- │ repairReferences, sanitizeProjectData         │
- └───────────────┬──────────────────────────────┘
+ │ core.js                                       │  │ logic.js  (pure, tested in Node)          │
+ │ `state`, IndexedDB (dbPut / dbPutMany /       │  │ no DOM, no `state`, no IndexedDB, no tr() │
+ │ dbDelete… / dbReplaceProject), recordLog,     │  │ checkInvariants, theme membership,        │
+ │ undo (pushUndo / commitUndo / performUndo),   │  │ text diff + offset / speaker mapping,     │
+ │ bindPendingCommit / saveSoon, lookups,        │  │ textToDoc, fingerprint, undo merge,       │
+ │ repairReferences                              │  │ sanitizeProjectData, defaultMeta          │
+ └───────────────┬──────────────────────────────┘  └──────────────────────────────────────────┘
+                 │                                   prefs.js · messages-en/ja.js · i18n.js
  ┌───────────────┴────────────────────────────────────────────────────────────────────────────┐
  │ IndexedDB  ReflexiveThematicAnalysisCanvasDB                                                 │
  │ docs · segments · ptags · codes · themes · participants · logs · meta ('project')            │
  └────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Target (§9): logic that can be decided without the page moves to a pure `logic.js` (tested in Node); every change goes
+Target (§9): logic that can be decided without the page lives in the pure `logic.js` (done in stage 2); every change goes
 through one save path (`saveChange(ops, entries)` in a new `changes.js`: the records and their log entries in one
 transaction, `state` follows only once stored); views only draw, and buttons that change data carry `data-action`, run by
 one listener per view.
 
 All files are classic `<script>`s sharing one global scope (so `file://` works). Load order (ta_canvas.html): `version.js`,
-`prefs.js`, `messages-en.js`, `messages-ja.js`, `i18n.js`, `core.js`, `importers.js`, `coding.js`, `revise.js`,
+`prefs.js`, `messages-en.js`, `messages-ja.js`, `i18n.js`, `logic.js`, `core.js`, `importers.js`, `coding.js`, `revise.js`,
 `themes.js`, `thematic-map.js`, `audit.js`, `journal.js`, `export.js`, `refi-qda.js`, `app.js`. Any file may call any
 function at run time; top-level code only calls files loaded before it.
 
@@ -68,17 +69,18 @@ function at run time; top-level code only calls files loaded before it.
 | `prefs.js` | <1 KB | per-browser display preferences (never throws when storage is blocked) | `lsGet`, `lsSet`, `lsRemove` |
 | `messages-en.js` / `messages-ja.js` | 44 / 55 KB | every interface string, same keys in both (test) | `I18N.en`, `I18N.ja` |
 | `i18n.js` | 3 KB | language choice and lookup | `tr`, `applyI18n`, `setLanguage`, `LANG`, `localeOf` |
-| `core.js` | 35 KB | IndexedDB, `state`, lookups and indexes, the record, undo, text-field commits, repair and sanitising | `initDB`, `dbPut`, `dbPutMany`, `dbDelete(Many)`, `dbReplaceProject`, `recordLog`, `pushUndo` / `commitUndo` / `performUndo`, `bindPendingCommit`, `saveSoon`, `flushAllPendingSaves`, `segmentsForTheme`, `coverage`, `participantsForRange`, `repairReferences`, `sanitizeProjectData`, `textFingerprint` |
-| `importers.js` | 17 KB | reading files into fixed text and blocks | `readPlainText`, `textToDoc`, `importFiles`, `addDocument`, `openCsvImportDialog` (`buildOnly`), `parseDocBinary` |
+| `logic.js` | 21 KB | everything that can be decided without the page (unit- and scenario-tested in Node) | `checkInvariants`, `segmentsForThemeOf` / `codesForThemeOf` / `themeOwnSegmentIdsOf` / `setAsideSegmentsForThemeOf`, `textEditScript`, `offsetMapper`, `mapSpeakerRanges`, `changedFragments`, `textToDoc`, `textFingerprint`, `undoMergeItem`, `sanitizeProjectData`, `defaultMeta`, `THEME_STATUS_IDS`, `SAFE_ID`, `HEX_COLOR` |
+| `core.js` | 28 KB | IndexedDB, `state`, lookups and indexes, the record, undo, text-field commits, repair | `initDB`, `dbPut`, `dbPutMany`, `dbDelete(Many)`, `dbReplaceProject`, `recordLog`, `pushUndo` / `commitUndo` / `performUndo`, `bindPendingCommit`, `saveSoon`, `flushAllPendingSaves`, `segmentsForTheme` (= `…Of(state, …)`), `coverage`, `participantsForRange`, `repairReferences` |
+| `importers.js` | 16 KB | reading files into fixed text and blocks | `readPlainText`, `importFiles`, `addDocument`, `openCsvImportDialog` (`buildOnly`), `parseDocBinary` |
 | `coding.js` | 61 KB | Tab 1: documents, participants and speaker tags, viewer, selection, code list, extract panel, search, extract ranges, splitting codes, extract filter | `renderViewer`, `applyCodeToRange`, `deleteSegment`, `resizeSegment`, `tagParticipant`, `openCodeEditor`, `openSplitDialog`, `setExtractFilter` |
-| `revise.js` | 19 KB | replacing a document with a corrected version | `textEditScript`, `offsetMapper`, `changedFragments`, `planRevision`, `applyRevision`, `startRevision` |
+| `revise.js` | 13 KB | replacing a document with a corrected version (the diff and mapping are in logic.js) | `planRevision`, `applyRevision`, `startRevision` |
 | `themes.js` | 27 KB | Tab 2 board: pool, theme cards, status / review / definition, leaving extracts out | `renderThemesView`, `renderThemeBoard`, `createTheme`, `addCodeToTheme`, `setAsideExtract`, `putBackExtract`, `deleteTheme`, `moveTheme` |
 | `thematic-map.js` | 15 KB | Tab 2 map: positions, named links, SVG / PNG | `renderThemeMap`, `buildMapSvg`, `openLinkEditor` |
 | `audit.js` | 9 KB | Tab 3: the record and the journal list | `renderAuditView`, `logAction`, `logDetail`, `addJournalEntry` |
 | `journal.js` | 18 KB | the journal drawer, decision prompts, context capture, structure snapshots | `openJournal`, `promptNote`, `takeSnapshot`, `openSnapshot` |
 | `export.js` | 32 KB | Tab 4: narrative editor, table specs, renderers (HTML, Markdown, CSV, .docx) | `getTableSpec`, `renderExportView`, `renderNarrativeEditor`, `downloadDocx` |
 | `refi-qda.js` | 29 KB | REFI-QDA .qdpx export / import (own zip writer / reader) | `buildQdpx`, `downloadQdpx`, `importQdpx`, `zipEntries` |
-| `app.js` | 28 KB | start-up, tabs, project setup, backup / restore / reset, backup without texts, dialogs, other-tab warning | `DOMContentLoaded` (→ `window.taReady`), `switchTab`, `renderAll`, `backupProject`, `backupWithoutTexts`, `restoreProject`, `reconnectTexts`, `resetProject` |
+| `app.js` | 30 KB | start-up, tabs, project setup, backup / restore / reset, backup without texts, the integrity check, dialogs, other-tab warning | `DOMContentLoaded` (→ `window.taReady`), `switchTab`, `renderAll`, `checkProjectIntegrity`, `backupProject`, `backupWithoutTexts`, `restoreProject`, `reconnectTexts`, `resetProject` |
 
 ## 4. Data
 
@@ -108,8 +110,12 @@ function at run time; top-level code only calls files loaded before it.
 
 Offsets are the backbone: every extract and speaker range points into the fixed text of its document. Text is NFC from
 import on and never normalised afterwards; `.qdpx` positions are code points (converted at the boundary).
-`repairReferences()` (core.js) removes what points at something gone (after undo, restore, a correction). There is not yet
-a function that checks the project's rules (§9, stage 2: `checkInvariants`).
+`repairReferences()` (core.js) removes what points at something gone (after undo, restore, a correction).
+`checkInvariants(project)` (logic.js) checks the project's rules and returns the problems: offsets inside the fixed text,
+an extract's text equal to its slice, one extract per exact range, an extract has codes and they exist, speaker ranges of a
+document do not overlap and name existing participants, codes name existing themes, a subtheme's parent is a top-level
+theme, statuses are known, `excludedSegIds` and map links name existing records. Logs keep ids as history and are not
+checked.
 
 ### 4.3 Derived, not stored
 
@@ -134,8 +140,10 @@ compatibility fixture, as in ME.
 ## 5. Lifecycle
 
 **Start-up** (`DOMContentLoaded`, app.js): apply the language → set up every view's events → `loadAll()` (all stores, meta)
-→ ask for persistent storage → open the last tab → open Project setup if the project is empty → `window.taReady = true`
-(the tests wait for it).
+→ ask for persistent storage → open the last tab → **check the project's rules** (`checkProjectIntegrity({ repair: true })`,
+app.js: links to records that are gone and extract copies that no longer match their text are repaired, written in one
+transaction and logged as `log.integrityRepaired`; anything else is reported) → open Project setup if the project is empty
+→ `window.taReady = true` (the tests wait for it). The same check (report only, never blocking) runs before a backup.
 
 **Drawing.** `switchTab(tab)` flushes pending text (`flushAllPendingSaves`) and calls the tab's render. After a change,
 each handler re-renders the views it knows it changed (`renderViewer`, `renderCodebook`, `renderThemeBoard` …);
@@ -188,7 +196,7 @@ trigger, what it writes, its log entries (category · key), its Undo label, the 
 
 | Flag | Meaning | v0.10.0 |
 |---|---|---|
-| `split-write` | records and their entry in separate transactions | 36 |
+| `split-write` | records and their entry in separate transactions | 37 |
 | `mutate-first` | `state` (or the record it writes) changed before the write | 39 |
 | `no-log` | project data written with no entry here or in what it calls | 6 |
 | `no-key` | an entry without a message key | 0 |
@@ -201,29 +209,30 @@ order (↑ ↓) and map positions (layout). Stage 3 decides each explicitly (log
 
 Four stages, each a pull request that keeps every test passing and can be released on its own.
 
-| Stage | What | Behaviour |
-|---|---|---|
-| 1 | This document, the operations inventory, `CLAUDE.md` as the short form; messages split into `messages-en.js` / `messages-ja.js`; design principles and "what it does not do" on the site | unchanged |
-| 2 | `logic.js`: pure functions moved out of the views (text diff and offset mapping from revise.js, theme membership and coverage, the undo diff / merge, sanitising, `textToDoc`, `textFingerprint`), plus `checkInvariants(project)`: offsets inside the text, extract text equal to its slice, no overlapping speaker ranges, every id pointing at something that exists, `excludedSegIds` only on the theme's own extracts. Node unit tests and scenario tests (chains of steps with `checkInvariants` after each); the app runs the check at start-up and before a backup | unchanged (adds checks) |
-| 3 | One save path: `saveChange(ops, entries)` (changes.js) writes copies and their entries in one transaction, then applies them to `state`; operations `op…()` in logic.js return `{ ops, entries }`; `npm test` runs the inventory in rules mode (no `split-write`, no `mutate-first`, direct writes only where listed with a reason) | same for the user; a refused write changes nothing |
-| 4 | Views only draw: `data-action` and one listener per view (coding panel, theme board, map, record, write-up); browser dialogs (`alert` / `confirm` / `prompt`, 33 calls today) replaced by the app's own dialogs (`askChoice`, `askReason`, `showNotice`; a deletion that Undo can reverse does not ask first); `PROJECT_FORMAT` with `upgradeProjectData()` and a compatibility fixture; type check (`tsc` over JSDoc); tests in Chromium, Firefox and WebKit in CI | small visible changes (dialogs) |
+| Stage | What | Behaviour | Status |
+|---|---|---|---|
+| 1 | This document, the operations inventory, `CLAUDE.md` as the short form; messages split into `messages-en.js` / `messages-ja.js`; design principles and "what it does not do" on the site | unchanged | done (v0.10.x) |
+| 2 | `logic.js`: pure functions moved out of the views (text diff and offset mapping from revise.js, theme membership and coverage, the undo diff / merge, sanitising, `textToDoc`, `textFingerprint`), plus `checkInvariants(project)`: offsets inside the text, extract text equal to its slice, no overlapping speaker ranges, every id pointing at something that exists, `excludedSegIds` only on the theme's own extracts. Node unit tests and scenario tests (chains of steps with `checkInvariants` after each); the app runs the check at start-up and before a backup | unchanged (adds checks) | done: also fixed overlapping speaker ranges after a correction that spans two speakers (`mapSpeakerRanges`) and coding a range outside the text |
+| 3 | One save path: `saveChange(ops, entries)` (changes.js) writes copies and their entries in one transaction, then applies them to `state`; operations `op…()` in logic.js return `{ ops, entries }`; `npm test` runs the inventory in rules mode (no `split-write`, no `mutate-first`, direct writes only where listed with a reason) | same for the user; a refused write changes nothing | next |
+| 4 | Views only draw: `data-action` and one listener per view (coding panel, theme board, map, record, write-up); browser dialogs (`alert` / `confirm` / `prompt`, 33 calls today) replaced by the app's own dialogs (`askChoice`, `askReason`, `showNotice`; a deletion that Undo can reverse does not ask first); `PROJECT_FORMAT` with `upgradeProjectData()` and a compatibility fixture; type check (`tsc` over JSDoc); tests in Chromium, Firefox and WebKit in CI | small visible changes (dialogs) | |
 
 ## 10. Tests and what they guard
 
 | Command | What it checks |
 |---|---|
-| `npm test` | browser tests (tests/app.test.cjs, Playwright + Chromium over file://): undo, restore (including a failed one), exports, text commits without blur, other tabs, dialogs, header widths, wording (small q), version text, message keys in both languages, theme membership, backups without texts, corrected versions (real .docx pairs in samples/revision), REFI-QDA |
+| `npm test` | all of the below (`node --test tests/*.test.cjs`) |
+| tests/unit.test.cjs | logic.js function by function in Node: text import, fingerprint, diff and offset mapping, speaker ranges, merged changes, undo merge, sanitising, theme membership, every rule of `checkInvariants`, and that logic.js uses nothing of the page |
+| tests/scenario.test.cjs | 300 seeded random corrections of a coded document (replacements, insertions, deletions; Latin, Japanese, emoji): extracts and speaker ranges carried over, `checkInvariants` after each, unchanged extracts keep their text, order kept |
+| tests/app.test.cjs | the app in Chromium over file:// (Playwright): undo, restore (including a failed one), exports, text commits without blur, other tabs, dialogs, header widths, wording (small q), version text, message keys in both languages, theme membership, backups without texts, corrected versions (real .docx pairs in samples/revision), REFI-QDA, the start-up repair. **Every test ends with `checkInvariants(state)` = []** |
 | `npm run inventory -- --check` | the inventory is up to date (not part of `npm test` yet: any edit moves its line numbers) |
 
-Stage 2 adds Node unit and scenario tests for logic.js; stage 3 adds the rules mode of the inventory to `npm test`; stage 4
-adds the type check and the other browsers.
+Stage 3 adds the rules mode of the inventory to `npm test`; stage 4 adds the type check and the other browsers.
 
-## 11. Known gaps (v0.10.0)
+## 11. Known gaps (after stage 2)
 
-- `split-write` 36, `mutate-first` 39 (§6, §8): fixed by stage 3.
+- `split-write` 37, `mutate-first` 39 (§6, §8): fixed by stage 3.
 - Render functions attach handlers to the HTML they build (re-attached at every render): stage 4.
 - 33 browser dialogs (`alert` / `confirm` / `prompt`) in app.js, coding.js, importers.js, revise.js and others: stage 4.
-- No project-rules check beyond `repairReferences()`: stage 2.
 - No format upgrade path or compatibility fixture: stage 4.
 
 ## 12. Working rules in full
@@ -269,7 +278,7 @@ Renamed from Thematic Analysis Canvas in the v0.1 beta: Restore still accepts ba
 #### Code
 
 - Classic `<script>` files sharing one global scope (not ES modules, so `file://` works). Keep the load order
-  in `ta_canvas.html` (version → prefs → messages-en → messages-ja → i18n → core → importers → coding → revise → themes → thematic-map → audit → journal → export → refi-qda → app).
+  in `ta_canvas.html` (version → prefs → messages-en → messages-ja → i18n → logic → core → importers → coding → revise → themes → thematic-map → audit → journal → export → refi-qda → app).
   Top-level code may only call functions from earlier files; anything else runs inside handlers or DOMContentLoaded.
 - Never call `localStorage` directly: use `lsGet / lsSet / lsRemove` (prefs.js). Reading it throws when storage is
   blocked, and the app must still start (test "starts when localStorage is blocked").
