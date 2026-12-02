@@ -209,7 +209,9 @@ Re-run `npm run css` after using a Tailwind class that appears nowhere else. `np
 zip per language on every push to main; pages link to the app as `../ta_canvas.html`. When a change is visible in the
 UI or changes how something works, update BOTH languages of the 101 and the guide, and re-run
 `node tools/site-screenshots.cjs` if screenshots are affected. UI labels quoted on the site must match `I18N` exactly
-(`<span class="ui">`). The Japanese pages call the tutorial 入門 (never "101", which few Japanese readers know);
+(`<span class="ui">`). The site never presents the app as a way to learn reflexive TA or as suited to someone who has not
+studied it: the 101 / 入門 is practice with the app ("not an introduction to the method"), and pages point to Braun &
+Clarke's papers and book (`index.html#read`) for the method. The Japanese pages call the tutorial 入門 (never "101", which few Japanese readers know);
 the file name stays 101.html. Every page has the same nav and footer: Home / 101 (入門) / Guide / RTARG. The app's gear menu links to `{ja,en}/guide.html` (TA_SITE_URL in app.js).
 Version text on the site sits in elements marked `data-ta="version"` / `data-ta="year"`, written by tools/sync-version.mjs:
 mark new occurrences the same way instead of typing a version number.

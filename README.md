@@ -6,6 +6,8 @@
 
 > **Scope:** reflexive TA only, by design. Coding reliability TA (inter-coder agreement, a fixed codebook) and codebook TA (template, framework analysis) rest on different assumptions about coding, and the features that make this app work for reflexive TA — hidden prevalence counts, no agreement statistics, codes as an evolving analytic record — would work against them. They are not planned for this app.
 >
+> **Not a way to learn the method:** the app assumes you have studied reflexive TA (Braun & Clarke, 2006, 2019, 2021, 2022) and, ideally, work with a supervisor or someone experienced in it. Its hints and questions are prompts for that judgement, not an explanation of the method.
+>
 > An independent project, not affiliated with or endorsed by Virginia Braun or Victoria Clarke.
 
 * **Nothing to install, no account, no server.** Open `ta_canvas.html` in a desktop browser. Double-clicking the file works offline too.
@@ -14,7 +16,7 @@
 * **No counting as a shortcut.** Following reflexive TA, prevalence counts are hidden unless you ask for them, there is no inter-coder agreement, and codes are an analytic record rather than a codebook.
 * **English and Japanese (日本語).** The interface follows your browser language automatically, or choose it in Settings. Write-up tables can be exported in either language.
 
-> 🌐 **Website, 101 tutorial and guide (English / 日本語):** https://jdaeyun.github.io/reflexive-thematic-analysis-canvas/ — you can also open the app there without downloading anything.
+> 🌐 **Website, 101 (practising the app with sample data) and guide (English / 日本語):** https://jdaeyun.github.io/reflexive-thematic-analysis-canvas/ — you can also open the app there without downloading anything.
 
 > 📌 **Status:** beta. Feedback from qualitative researchers is very welcome in [Issues](https://github.com/jdaeyun/reflexive-thematic-analysis-canvas/issues). Keep a JSON backup of real projects.
 
