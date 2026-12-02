@@ -188,7 +188,7 @@ async function buildProject(page, lang) {
       const d = docByName(file);
       const s = d.text.indexOf(phrase);
       if (s < 0) throw new Error(`Phrase not found in ${file}: ${phrase}`);
-      const { code, saved } = makeCode(codeName); await saved;
+      const code = await makeCode(codeName);
       await applyCodeToRange(code.id, { docId: d.id, s, e: s + phrase.length });
     }
     for (const k of P.keys) { const seg = state.segments.find(s => s.text.includes(k)); seg.key = true; await dbPut('segments', seg); }

@@ -207,7 +207,7 @@ async function importFiles(fileList) {
     const kind = fileKind(f.name);
     if (!kind) { showToast(tr('imp.skipped', { file: f.name }), 'error'); continue; }
     if (kind === 'qdpx') {
-      try { await importQdpx(f); } catch (e) { commitUndo(); renderAll(); console.error(e); showToast(tr('imp.failed', { file: f.name, msg: e.message }), 'error'); }
+      try { await importQdpx(f); } catch (e) { renderAll(); console.error(e); showToast(tr('imp.failed', { file: f.name, msg: e.message }), 'error'); }
       continue;
     }
     if (state.docs.some(d => d.name === f.name)) {
@@ -235,12 +235,8 @@ async function importFiles(fileList) {
 
 async function addDocument({ name, kind, encoding, text, blocks, ptags = [] }) {
   const doc = { id: uid('doc'), name, kind, encoding, text, blocks, defaultParticipantId: null, note: '', createdAt: Date.now() };
-  state.docs.push(doc);
-  await dbPut('docs', doc);
-  for (const p of ptags) p.docId = doc.id;
-  state.ptags.push(...ptags);
-  await dbPutMany('ptags', ptags);
-  await recordLog({ category: 'import', ak: 'log.imported', ap: { doc: name }, dk: 'log.d.imported', dp: { kind: kind.toUpperCase(), enc: encoding, chars: text.length, n: blocks.length } });
+  await saveChange([{ store: 'docs', put: doc }, ...putOps('ptags', ptags.map(p => ({ ...p, docId: doc.id })))],
+    { category: 'import', ak: 'log.imported', ap: { doc: name }, dk: 'log.d.imported', dp: { kind: kind.toUpperCase(), enc: encoding, chars: text.length, n: blocks.length } });
   state.activeDocId = doc.id;
   renderAll();
   return doc;
@@ -248,15 +244,19 @@ async function addDocument({ name, kind, encoding, text, blocks, ptags = [] }) {
 
 // Find or create a participant by its label
 async function ensureParticipant(label, attributes = {}) {
+  // A participant made or updated as part of an import or of tagging (which is logged), so no entry of its own
+  const next = participantRecord(label, attributes);
+  await saveChange([{ store: 'participants', put: next }]);
+  return state.participants.find(x => x.id === next.id);
+}
+// The participant with this label as it would be with these attributes (a copy; a new one if there is none)
+function participantRecord(label, attributes = {}) {
   const clean = String(label).trim();
-  let p = state.participants.find(x => x.label === clean);
-  if (!p) {
-    p = { id: uid('par'), label: clean, role: INTERVIEWER_LABEL.test(clean) ? 'interviewer' : 'participant', attributes: {}, color: PARTICIPANT_COLORS[state.participants.length % PARTICIPANT_COLORS.length], createdAt: Date.now() };
-    state.participants.push(p);
-  }
-  for (const [k, v] of Object.entries(attributes)) if (v !== '' && v != null) p.attributes[k] = v;
-  await dbPut('participants', p);
-  return p;
+  const cur = state.participants.find(x => x.label === clean);
+  const next = cur ? { ...cur, attributes: { ...cur.attributes } }
+    : { id: uid('par'), label: clean, role: INTERVIEWER_LABEL.test(clean) ? 'interviewer' : 'participant', attributes: {}, color: PARTICIPANT_COLORS[state.participants.length % PARTICIPANT_COLORS.length], createdAt: Date.now() };
+  for (const [k, v] of Object.entries(attributes)) if (v !== '' && v != null) next.attributes[k] = v;
+  return next;
 }
 
 // ========================================================

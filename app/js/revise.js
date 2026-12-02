@@ -94,6 +94,10 @@ async function applyRevision(plan, reason, note = '', { replaceInWritings = reas
   }
   repairReferences();
   if (!pseudo) commitUndo();
+  // The entry goes into the same write as the corrected project
+  const dp = { changed: plan.counts.changed, lost: plan.counts.lost, edits: plan.counts.edits };
+  const changes = pseudo ? '' : plan.fragments.map(f => `“${clip(f.from, 60)}” → “${clip(f.to, 60)}”`).join('\n');
+  state.logs.push(logEntry({ category: 'familiarisation', ak: 'log.docRevised', ap: { doc: doc.name, reason: `revise.r.${reason}` }, dk: 'log.d.revised', dp, reason: note || '', to: changes }));
   try {
     await dbReplaceProject(state, state.meta);
   } catch (e) {
@@ -104,9 +108,7 @@ async function applyRevision(plan, reason, note = '', { replaceInWritings = reas
     throw e;
   }
   if (pseudo) { state.undoStack = []; updateUndoButton(); } // an undo would bring the old wording back
-  const dp = { changed: plan.counts.changed, lost: plan.counts.lost, edits: plan.counts.edits };
-  const changes = pseudo ? '' : plan.fragments.map(f => `“${clip(f.from, 60)}” → “${clip(f.to, 60)}”`).join('\n');
-  await recordLog({ category: 'familiarisation', ak: 'log.docRevised', ap: { doc: doc.name, reason: `revise.r.${reason}` }, dk: 'log.d.revised', dp, reason: note || '', to: changes });
+  updateAuditBadge();
   state.activeSegId = null;
   renderAll();
   return dp;

@@ -42,23 +42,12 @@ function flashSaveStatus(status = 'saved') {
   }
 }
 
+// One record, outside saveChange: only drafts saved while typing (saveSoon) and saveMeta use it
 async function dbPut(store, item) {
   const db = await initDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(store, 'readwrite');
     tx.objectStore(store).put(item);
-    tx.oncomplete = () => { flashSaveStatus('saved'); resolve(); };
-    tx.onerror = () => { flashSaveStatus('error'); reject(tx.error); };
-    tx.onabort = () => { flashSaveStatus('error'); reject(tx.error || new Error('IndexedDB transaction aborted')); };
-  });
-}
-async function dbPutMany(store, items) {
-  if (!items.length) return;
-  const db = await initDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(store, 'readwrite');
-    const os = tx.objectStore(store);
-    for (const it of items) os.put(it);
     tx.oncomplete = () => { flashSaveStatus('saved'); resolve(); };
     tx.onerror = () => { flashSaveStatus('error'); reject(tx.error); };
     tx.onabort = () => { flashSaveStatus('error'); reject(tx.error || new Error('IndexedDB transaction aborted')); };
@@ -70,28 +59,6 @@ async function dbGetAll(store) {
     const req = db.transaction(store, 'readonly').objectStore(store).getAll();
     req.onsuccess = e => resolve(e.target.result);
     req.onerror = () => reject(req.error);
-  });
-}
-async function dbDelete(store, key) {
-  const db = await initDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(store, 'readwrite');
-    tx.objectStore(store).delete(key);
-    tx.oncomplete = () => { flashSaveStatus('saved'); resolve(); };
-    tx.onerror = () => { flashSaveStatus('error'); reject(tx.error); };
-    tx.onabort = () => { flashSaveStatus('error'); reject(tx.error || new Error('IndexedDB transaction aborted')); };
-  });
-}
-async function dbDeleteMany(store, keys) {
-  if (!keys.length) return;
-  const db = await initDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(store, 'readwrite');
-    const os = tx.objectStore(store);
-    for (const k of keys) os.delete(k);
-    tx.oncomplete = () => { flashSaveStatus('saved'); resolve(); };
-    tx.onerror = () => { flashSaveStatus('error'); reject(tx.error); };
-    tx.onabort = () => { flashSaveStatus('error'); reject(tx.error || new Error('IndexedDB transaction aborted')); };
   });
 }
 
@@ -110,6 +77,28 @@ async function dbReplaceProject(collections, meta) {
       const ms = tx.objectStore('meta');
       ms.clear();
       ms.put(meta);
+    } catch (e) {
+      try { tx.abort(); } catch (err) { /* already aborted */ }
+      flashSaveStatus('error');
+      reject(e);
+      return;
+    }
+    tx.oncomplete = () => { flashSaveStatus('saved'); resolve(); };
+    tx.onerror = () => { flashSaveStatus('error'); reject(tx.error); };
+    tx.onabort = () => { flashSaveStatus('error'); reject(tx.error || new Error('IndexedDB transaction aborted')); };
+  });
+}
+// Writes ops ({ store, put } / { store, del }) to their stores in ONE transaction (saveChange)
+async function dbCommit(ops) {
+  const db = await initDB();
+  const stores = [...new Set(ops.map(o => o.store))];
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(stores, 'readwrite');
+    try {
+      for (const op of ops) {
+        const os = tx.objectStore(op.store);
+        if (op.del !== undefined) os.delete(op.del); else os.put(op.put);
+      }
     } catch (e) {
       try { tx.abort(); } catch (err) { /* already aborted */ }
       flashSaveStatus('error');
@@ -367,7 +356,12 @@ function extractFilterLabel(f = state.extractFilter) {
 // ft: 'status' marks from/to as theme status ids. User-written text goes in detail/from/to/reason as is.
 // Optional: reason (why, from the decision prompt), ctx (what was on screen), snapshot (code/theme structure
 // at that moment, see takeSnapshot in journal.js), linkedLogId (a journal note written about another entry)
-async function recordLog({ category, ak, ap = {}, dk = null, dp = {}, action = '', detail = '', from = '', to = '', ft = null, reason = '', ctx = null, snapshot = null, linkedLogId = null }) {
+// ---- The one save path (ARCHITECTURE.md §6) ----
+// logEntry(args) builds an entry of the record (nothing is written). saveChange(ops, entries) writes the ops and the
+// entries in ONE transaction and only then brings `state` up to date (applyOps, logic.js): a write the browser refuses
+// changes nothing — not the database, not memory, not the record. Build the changed records as copies ({ ...t, name }),
+// never change `state` first (exceptions: text fields while typing, and drags; ARCHITECTURE.md §6).
+function logEntry({ category, ak, ap = {}, dk = null, dp = {}, action = '', detail = '', from = '', to = '', ft = null, reason = '', ctx = null, snapshot = null, linkedLogId = null }) {
   const entry = { id: uid('log'), ts: Date.now(), category, action: ak ? tr(ak, ap, 'en') : action, detail: dk ? tr(dk, dp, 'en') : detail, from, to, by: state.researcherId || '' };
   if (ak) { entry.ak = ak; entry.ap = ap; }
   if (dk) { entry.dk = dk; entry.dp = dp; }
@@ -376,10 +370,20 @@ async function recordLog({ category, ak, ap = {}, dk = null, dp = {}, action = '
   if (ctx && Object.keys(ctx).length) entry.ctx = ctx;
   if (snapshot) entry.snapshot = snapshot;
   if (linkedLogId) entry.linkedLogId = linkedLogId;
-  state.logs.push(entry);
-  updateAuditBadge();
-  await dbPut('logs', entry);
   return entry;
+}
+async function saveChange(ops, entries = []) {
+  const built = [entries].flat().filter(Boolean).map(e => (e.id && e.ts ? e : logEntry(e)));
+  const all = [...ops, ...built.map(put => ({ store: 'logs', put }))];
+  if (!all.length) return built;
+  await dbCommit(all);
+  applyOps(state, all);
+  if (built.length) updateAuditBadge();
+  return built;
+}
+// An entry on its own (a journal note, a note on an entry, an export): saveChange with no records
+async function recordLog(args) {
+  return (await saveChange([], [args]))[0];
 }
 // ========================================================
 // TEXT FIELDS: SAVE AND LOG WITHOUT EVER SKIPPING THE COMMIT
@@ -455,17 +459,21 @@ function pushUndo(label, collections) {
   if (state.undoStack.length > 20) state.undoStack.shift();
   updateUndoButton();
 }
-function commitUndo() {
+// keep: ids of records the step added that Undo leaves in place (an entry saying what was removed)
+function commitUndo({ keep = [] } = {}) {
   const top = state.undoStack[state.undoStack.length - 1];
   if (!top || top.diff) return;
+  const leave = new Set(keep);
   const diff = {};
   for (const [coll, before] of Object.entries(top.before)) {
     const after = undoSnapshot(coll);
     const d = new Map();
     for (const [id, b] of before) if (after.get(id) !== b) d.set(id, { b, a: after.get(id) });
-    for (const [id, a] of after) if (!before.has(id)) d.set(id, { b: undefined, a });
+    for (const [id, a] of after) if (!before.has(id) && !leave.has(id)) d.set(id, { b: undefined, a });
     if (d.size) diff[coll] = d;
   }
+  // a step that changed nothing (its change was refused or could not be stored) is no step
+  if (!Object.keys(diff).length) { state.undoStack.pop(); updateUndoButton(); return; }
   top.diff = diff;
   delete top.before;
 }
@@ -475,40 +483,18 @@ async function performUndo() {
   const last = state.undoStack.pop();
   updateUndoButton();
   if (!last) return;
-  for (const [coll, d] of Object.entries(last.diff || {})) {
-    if (coll === 'meta') {
-      const cur = {};
-      for (const [k, { b, a }] of d) cur[k] = { b: b === undefined ? undefined : JSON.parse(b), a: a === undefined ? undefined : JSON.parse(a) };
-      const before = {}, after = {};
-      for (const [k, v] of Object.entries(cur)) { if (v.b !== undefined) before[k] = v.b; if (v.a !== undefined) after[k] = v.a; }
-      const current = {};
-      for (const k of Object.keys(cur)) if (state.meta[k] !== undefined) current[k] = state.meta[k];
-      const merged = undoMergeItem(before, after, current);
-      for (const k of Object.keys(cur)) { if (merged[k] === undefined) delete state.meta[k]; else state.meta[k] = merged[k]; }
-      await saveMeta();
-      continue;
-    }
-    const puts = [], dels = [];
-    for (const [id, { b, a }] of d) {
-      const i = state[coll].findIndex(x => x.id === id);
-      if (b === undefined) {                       // created by the step: remove
-        if (i >= 0) { state[coll].splice(i, 1); dels.push(id); }
-      } else if (a === undefined || i < 0) {       // deleted by the step: put back
-        if (i >= 0) state[coll].splice(i, 1);
-        const item = JSON.parse(b);
-        state[coll].push(item); puts.push(item);
-      } else {                                     // changed by the step: merge
-        const item = undoMergeItem(JSON.parse(b), JSON.parse(a), state[coll][i]);
-        state[coll][i] = item; puts.push(item);
-      }
-    }
-    await dbPutMany(coll, puts);
-    await dbDeleteMany(coll, dels);
+  // Worked out on a copy: the step's own ops, then whatever no longer points at something that exists
+  const ops = undoOps(state, last.diff);
+  const after = applyOps(structuredClone({ ...Object.fromEntries(COLLECTIONS.map(c => [c, state[c]])), meta: state.meta }), structuredClone(ops));
+  const repair = referenceRepairOps(after);
+  try {
+    await saveChange([...ops, ...repair], { category: 'system', ak: 'log.undid', ap: { lk: last.label[0], lp: last.label[1] || {} } });
+  } catch (e) {
+    state.undoStack.push(last); updateUndoButton();
+    throw e;
   }
   state.docs.sort((a, b) => a.createdAt - b.createdAt);
   state.logs.sort((a, b) => a.ts - b.ts);
-  await persistRepairs(repairReferences());
-  await recordLog({ category: 'system', ak: 'log.undid', ap: { lk: last.label[0], lp: last.label[1] || {} } });
   if (state.activeDocId && !docById(state.activeDocId)) state.activeDocId = state.docs[0]?.id || null;
   state.activeSegId = null;
   renderAll();
@@ -516,45 +502,12 @@ async function performUndo() {
 }
 
 // Removes references to items that no longer exist (after an undo or a restore). Returns what changed.
+// Memory only, before a whole-project write (restore, a correction, the start-up repair): drops what points at
+// something gone. Returns the ops it applied.
 function repairReferences() {
-  const put = { docs: [], segments: [], ptags: [], codes: [], themes: [] };
-  const del = { segments: [], ptags: [] };
-  const docIds = new Set(state.docs.map(d => d.id)), codeIds = new Set(state.codes.map(c => c.id));
-  const themeIds = new Set(state.themes.map(t => t.id)), parIds = new Set(state.participants.map(p => p.id));
-  state.segments = state.segments.filter(s => {
-    if (!docIds.has(s.docId)) { del.segments.push(s.id); return false; }
-    const kept = s.codeIds.filter(c => codeIds.has(c));
-    if (!kept.length) { del.segments.push(s.id); return false; }
-    if (kept.length !== s.codeIds.length) { s.codeIds = kept; put.segments.push(s); }
-    return true;
-  });
-  state.ptags = state.ptags.filter(t => {
-    if (docIds.has(t.docId) && parIds.has(t.participantId)) return true;
-    del.ptags.push(t.id); return false;
-  });
-  for (const c of state.codes) {
-    const kept = c.themeIds.filter(t => themeIds.has(t));
-    if (kept.length !== c.themeIds.length) { c.themeIds = kept; put.codes.push(c); }
-  }
-  const segIds = new Set(state.segments.map(s => s.id));
-  for (const t of state.themes) {
-    let changed = false;
-    if (t.parentId && !themeIds.has(t.parentId)) { t.parentId = null; changed = true; }
-    if (Array.isArray(t.excludedSegIds) && t.excludedSegIds.some(id => !segIds.has(id))) { t.excludedSegIds = t.excludedSegIds.filter(id => segIds.has(id)); changed = true; }
-    if (changed) put.themes.push(t);
-  }
-  for (const d of state.docs) if (d.defaultParticipantId && !parIds.has(d.defaultParticipantId)) { d.defaultParticipantId = null; put.docs.push(d); }
-  if (Array.isArray(state.meta.mapLinks)) {
-    const n = state.meta.mapLinks.length;
-    state.meta.mapLinks = state.meta.mapLinks.filter(l => themeIds.has(l.from) && themeIds.has(l.to));
-    if (state.meta.mapLinks.length !== n) put.meta = true;
-  }
-  return { put, del };
-}
-async function persistRepairs({ put, del }) {
-  for (const [coll, items] of Object.entries(put)) if (coll !== 'meta') await dbPutMany(coll, items);
-  for (const [coll, ids] of Object.entries(del)) await dbDeleteMany(coll, ids);
-  if (put.meta) await saveMeta();
+  const ops = referenceRepairOps(state);
+  applyOps(state, ops);
+  return ops;
 }
 function updateUndoButton() {
   const btn = document.getElementById('undoBtn');

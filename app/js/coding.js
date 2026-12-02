@@ -87,8 +87,8 @@ async function addParticipantFromInput() {
   const label = inp.value.trim();
   if (!label) return;
   if (state.participants.some(p => p.label === label)) { showToast(tr('par.exists', { label })); return; }
-  const p = await ensureParticipant(label);
-  await recordLog({ category: 'participants', ak: 'log.parAdded', ap: { label: p.label } });
+  const p = { id: uid('par'), label, role: INTERVIEWER_LABEL.test(label) ? 'interviewer' : 'participant', attributes: {}, color: PARTICIPANT_COLORS[state.participants.length % PARTICIPANT_COLORS.length], createdAt: Date.now() };
+  await saveChange([{ store: 'participants', put: p }], { category: 'participants', ak: 'log.parAdded', ap: { label } });
   inp.value = '';
   renderParticipantList();
   renderDocHeader();
@@ -110,29 +110,23 @@ function openParticipantEditor(pid) {
       const m = line.match(/^\s*([^:：]+?)\s*[:：]\s*(.*)$/);
       if (m && m[1]) attrs[m[1]] = m[2].trim();
     }
-    if (label !== p.label) await recordLog({ category: 'participants', ak: 'log.parRenamed', from: p.label, to: label });
     const role = document.getElementById('parEditInterviewer').checked ? 'interviewer' : 'participant';
-    if (role !== (p.role || 'participant')) await recordLog({ category: 'participants', ak: role === 'interviewer' ? 'log.parMarkedInterviewer' : 'log.parMarkedParticipant', ap: { label } });
-    p.label = label;
-    p.attributes = attrs;
-    p.role = role;
-    await dbPut('participants', p);
+    const entries = [];
+    if (label !== p.label) entries.push({ category: 'participants', ak: 'log.parRenamed', from: p.label, to: label });
+    if (role !== (p.role || 'participant')) entries.push({ category: 'participants', ak: role === 'interviewer' ? 'log.parMarkedInterviewer' : 'log.parMarkedParticipant', ap: { label } });
+    await saveChange([{ store: 'participants', put: { ...p, label, attributes: attrs, role } }], entries);
     modal.classList.add('hidden');
     renderAll();
   };
   document.getElementById('parEditDelete').onclick = async () => {
     if (!confirm(tr('par.confirmDelete', { label: p.label }))) return;
     pushUndo(['undo.deleteParticipant', { label: p.label }], ['participants', 'ptags', 'docs']);
-    const gone = state.ptags.filter(t => t.participantId === pid).map(t => t.id);
-    state.ptags = state.ptags.filter(t => t.participantId !== pid);
-    const docs = state.docs.filter(d => d.defaultParticipantId === pid);
-    for (const d of docs) d.defaultParticipantId = null;
-    state.participants = state.participants.filter(x => x.id !== pid);
+    await saveChange([
+      ...delOps('ptags', state.ptags.filter(t => t.participantId === pid).map(t => t.id)),
+      ...putOps('docs', state.docs.filter(d => d.defaultParticipantId === pid).map(d => ({ ...d, defaultParticipantId: null }))),
+      { store: 'participants', del: pid }
+    ], { category: 'participants', ak: 'log.parDeleted', ap: { label: p.label } });
     commitUndo();
-    await dbDeleteMany('ptags', gone);
-    await dbPutMany('docs', docs);
-    await dbDelete('participants', pid);
-    await recordLog({ category: 'participants', ak: 'log.parDeleted', ap: { label: p.label } });
     modal.classList.add('hidden');
     renderAll();
   };
@@ -373,56 +367,48 @@ async function applyCodeToRange(codeId, range) {
   if (!code || !doc) return;
   // An extract is a non-empty range inside the document's text (checkInvariants: segment-range)
   if (!(Number.isInteger(range.s) && Number.isInteger(range.e) && range.s >= 0 && range.s < range.e && range.e <= doc.text.length)) return;
-  let seg = state.segments.find(x => x.docId === doc.id && x.s === range.s && x.e === range.e);
-  if (seg && seg.codeIds.includes(codeId)) { showToast(tr('code.alreadyCoded', { code: code.name })); return; }
-  if (seg) seg.codeIds.push(codeId);
-  else {
-    seg = { id: uid('seg'), docId: doc.id, s: range.s, e: range.e, text: doc.text.slice(range.s, range.e), codeIds: [codeId], memo: '', key: false, createdBy: state.researcherId || '', createdAt: Date.now() };
-    state.segments.push(seg);
-  }
-  // Render first, persist after: a re-render that lands later would wipe the next selection the user starts
-  state.activeSegId = seg.id;
+  const cur = state.segments.find(x => x.docId === doc.id && x.s === range.s && x.e === range.e);
+  if (cur && cur.codeIds.includes(codeId)) { showToast(tr('code.alreadyCoded', { code: code.name })); return; }
+  const seg = cur ? { ...cur, codeIds: [...cur.codeIds, codeId] }
+    : { id: uid('seg'), docId: doc.id, s: range.s, e: range.e, text: doc.text.slice(range.s, range.e), codeIds: [codeId], memo: '', key: false, createdBy: state.researcherId || '', createdAt: Date.now() };
+  // The selection is let go at once; the viewer redraws only the lines that changed once the extract is stored
   clearPendingSelection();
+  await saveChange([{ store: 'segments', put: seg }], { category: 'coding', ak: 'log.coded', ap: { code: code.name }, detail: `${doc.name} · “${clip(seg.text, 120)}”` });
+  state.activeSegId = seg.id;
   renderViewer();
   renderDocList();
   renderCodebook();
   renderSegmentPanel();
-  await dbPut('segments', seg);
-  await recordLog({ category: 'coding', ak: 'log.coded', ap: { code: code.name }, detail: `${doc.name} · “${clip(seg.text, 120)}”` });
 }
 
 // Adds the code to state at once (so it can be applied and rendered in the same tick); `saved` persists it
-function makeCode(name) {
+// The code of that name (case-insensitive), created and stored first if there is none. Resolves with the code in `state`.
+async function makeCode(name) {
   const clean = String(name || '').replace(/\s+/g, ' ').trim();
-  if (!clean) return { code: null, saved: Promise.resolve() };
+  if (!clean) return null;
   const existing = state.codes.find(c => c.name.toLowerCase() === clean.toLowerCase());
-  if (existing) return { code: existing, saved: Promise.resolve() };
+  if (existing) return existing;
   const code = { id: uid('code'), name: clean, description: '', color: nextCodeColor(), themeIds: [], createdAt: Date.now(), order: state.codes.length };
-  state.codes.push(code);
-  const saved = dbPut('codes', code).then(() => recordLog({ category: 'codebook', ak: 'log.codeCreated', ap: { code: code.name } }));
-  return { code, saved };
+  await saveChange([{ store: 'codes', put: code }], { category: 'codebook', ak: 'log.codeCreated', ap: { code: clean } });
+  return codeById(code.id);
 }
 
 async function quickCode() {
   const inp = document.getElementById('quickCodeInput');
-  const { code, saved } = makeCode(inp.value);
+  const sel = state.pendingSel, active = state.segments.find(x => x.id === state.activeSegId);
+  const code = await makeCode(inp.value);
   if (!code) return;
   inp.value = '';
-  const active = state.segments.find(x => x.id === state.activeSegId);
-  let applied = null;
-  if (state.pendingSel) applied = applyCodeToRange(code.id, state.pendingSel);
-  else if (active) applied = applyCodeToRange(code.id, active); // add another code to the extract just coded
+  if (sel) await applyCodeToRange(code.id, sel);
+  else if (active) await applyCodeToRange(code.id, active); // add another code to the extract just coded
   else { renderCodebook(); showToast(tr('code.ready', { code: code.name })); }
-  await saved;
-  await applied;
 }
 
 async function inVivoCode() {
   if (!state.pendingSel) { showToast(tr('code.selectFirst')); return; }
-  const { code, saved } = makeCode(clip(state.pendingSel.text, 60));
-  const applied = applyCodeToRange(code.id, state.pendingSel);
-  await saved;
-  await applied;
+  const sel = state.pendingSel;
+  const code = await makeCode(clip(sel.text, 60));
+  await applyCodeToRange(code.id, sel);
 }
 
 async function tagParticipant(participantId, range) {
@@ -441,14 +427,11 @@ async function tagParticipant(participantId, range) {
   const added = { id: uid('pt'), docId: doc.id, s, e, participantId };
   next.push(added);
   const fresh = next.filter(t => !state.ptags.includes(t));
-  state.ptags = next;
   clearPendingSelection();
+  await saveChange([...delOps('ptags', removed), ...putOps('ptags', fresh)], { category: 'participants', ak: 'log.tagged', ap: { label: p.label }, detail: `${doc.name} · “${clip(doc.text.slice(s, e), 100)}”` });
   renderViewer();
   renderParticipantList();
   renderSegmentPanel();
-  await dbDeleteMany('ptags', removed);
-  await dbPutMany('ptags', fresh);
-  await recordLog({ category: 'participants', ak: 'log.tagged', ap: { label: p.label }, detail: `${doc.name} · “${clip(doc.text.slice(s, e), 100)}”` });
 }
 
 async function clearParticipantInSelection() {
@@ -462,9 +445,8 @@ async function clearParticipantInSelection() {
     if (t.e > r.e) next.push({ ...t, id: uid('pt'), s: r.e });
   }
   const fresh = next.filter(t => !state.ptags.includes(t));
-  state.ptags = next;
-  await dbDeleteMany('ptags', removed);
-  await dbPutMany('ptags', fresh);
+  // Clearing speakers from a passage is speaker bookkeeping (like tagging a participant on import): no entry
+  await saveChange([...delOps('ptags', removed), ...putOps('ptags', fresh)]);
   clearPendingSelection();
   renderViewer();
   renderParticipantList();
@@ -492,11 +474,8 @@ async function detectSpeakers() {
     const p = await ensureParticipant(label);
     for (const i of idxs) add.push({ id: uid('pt'), docId: doc.id, s: doc.blocks[i].s, e: doc.blocks[i].e, participantId: p.id });
   }
-  state.ptags = keep.concat(add);
+  await saveChange([...delOps('ptags', removed), ...putOps('ptags', add)], { category: 'participants', ak: 'log.speakersDetected', ap: { doc: doc.name }, detail: [...found.keys()].join(', ') });
   commitUndo();
-  await dbDeleteMany('ptags', removed);
-  await dbPutMany('ptags', add);
-  await recordLog({ category: 'participants', ak: 'log.speakersDetected', ap: { doc: doc.name }, detail: [...found.keys()].join(', ') });
   renderAll();
 }
 
@@ -505,17 +484,14 @@ async function deleteActiveDocument() {
   if (!doc) return;
   const n = state.segments.filter(s => s.docId === doc.id).length;
   if (!confirm(tr('doc.confirmRemove', { doc: doc.name, n }))) return;
-  pushUndo(['undo.removeDoc', { doc: doc.name }], ['docs', 'segments', 'ptags']);
+  pushUndo(['undo.removeDoc', { doc: doc.name }], ['docs', 'segments', 'ptags', 'themes']);
   const segIds = state.segments.filter(s => s.docId === doc.id).map(s => s.id);
   const ptIds = state.ptags.filter(t => t.docId === doc.id).map(t => t.id);
-  state.segments = state.segments.filter(s => s.docId !== doc.id);
-  state.ptags = state.ptags.filter(t => t.docId !== doc.id);
-  state.docs = state.docs.filter(d => d.id !== doc.id);
+  // themes that left one of these extracts out keep no id of it
+  const themeOps = putOps('themes', state.themes.filter(t => (t.excludedSegIds || []).some(id => segIds.includes(id))).map(t => ({ ...t, excludedSegIds: t.excludedSegIds.filter(id => !segIds.includes(id)) })));
+  await saveChange([...delOps('segments', segIds), ...delOps('ptags', ptIds), ...themeOps, { store: 'docs', del: doc.id }],
+    { category: 'import', ak: 'log.docRemoved', ap: { doc: doc.name }, dk: 'log.d.extractsRemoved', dp: { n } });
   commitUndo();
-  await dbDeleteMany('segments', segIds);
-  await dbDeleteMany('ptags', ptIds);
-  await dbDelete('docs', doc.id);
-  await recordLog({ category: 'import', ak: 'log.docRemoved', ap: { doc: doc.name }, dk: 'log.d.extractsRemoved', dp: { n } });
   state.activeDocId = state.docs[0]?.id || null;
   state.activeSegId = null;
   renderAll();
@@ -636,10 +612,10 @@ function openCodeEditor(codeId) {
     }
     const reason = document.getElementById('codeEditReason').value.trim();
     const target = merge.value;
-    if (name !== c.name) await recordLog({ category: 'codebook', ak: 'log.codeRenamed', from: c.name, to: name, reason: target ? '' : reason });
-    if (desc !== (c.description || '')) await recordLog({ category: 'codebook', ak: 'log.codeDesc', ap: { code: name }, from: c.description || '', to: desc });
-    c.name = name; c.description = desc; c.color = color;
-    await dbPut('codes', c);
+    const entries = [];
+    if (name !== c.name) entries.push({ category: 'codebook', ak: 'log.codeRenamed', from: c.name, to: name, reason: target ? '' : reason });
+    if (desc !== (c.description || '')) entries.push({ category: 'codebook', ak: 'log.codeDesc', ap: { code: name }, from: c.description || '', to: desc });
+    await saveChange([{ store: 'codes', put: { ...c, name, description: desc, color } }], entries);
     modal.classList.add('hidden');
     if (target) await mergeCodes(c.id, target, reason);
     renderAll();
@@ -659,21 +635,15 @@ async function mergeCodes(sourceId, targetId, reason = '') {
   const src = codeById(sourceId), tgt = codeById(targetId);
   if (!src || !tgt) return;
   pushUndo(['undo.merge', { src: src.name, tgt: tgt.name }], ['codes', 'segments']);
-  const changed = [];
-  for (const s of state.segments) {
-    if (!s.codeIds.includes(sourceId)) continue;
-    s.codeIds = s.codeIds.filter(x => x !== sourceId);
-    if (!s.codeIds.includes(targetId)) s.codeIds.push(targetId);
-    changed.push(s);
-  }
-  for (const t of src.themeIds) if (!tgt.themeIds.includes(t)) tgt.themeIds.push(t);
-  if (src.description && !tgt.description.includes(src.description)) tgt.description = [tgt.description, `[from “${src.name}”] ${src.description}`].filter(Boolean).join('\n');
-  state.codes = state.codes.filter(x => x.id !== sourceId);
+  const changed = state.segments.filter(s => s.codeIds.includes(sourceId)).map(s => {
+    const codeIds = s.codeIds.filter(x => x !== sourceId);
+    return { ...s, codeIds: codeIds.includes(targetId) ? codeIds : [...codeIds, targetId] };
+  });
+  const next = { ...tgt, themeIds: [...new Set([...tgt.themeIds, ...src.themeIds])] };
+  if (src.description && !tgt.description.includes(src.description)) next.description = [tgt.description, `[from “${src.name}”] ${src.description}`].filter(Boolean).join('\n');
+  await saveChange([...putOps('segments', changed), { store: 'codes', put: next }, { store: 'codes', del: sourceId }],
+    { category: 'codebook', ak: 'log.merged', ap: { src: src.name, tgt: tgt.name }, dk: 'log.d.recoded', dp: { n: changed.length }, from: src.name, to: tgt.name, reason });
   commitUndo();
-  await dbPutMany('segments', changed);
-  await dbPut('codes', tgt);
-  await dbDelete('codes', sourceId);
-  await recordLog({ category: 'codebook', ak: 'log.merged', ap: { src: src.name, tgt: tgt.name }, dk: 'log.d.recoded', dp: { n: changed.length }, from: src.name, to: tgt.name, reason });
   showToast(tr('toast.merged', { tgt: tgt.name }), 'success');
   renderAll();
 }
@@ -681,21 +651,18 @@ async function mergeCodes(sourceId, targetId, reason = '') {
 async function deleteCode(codeId, reason = '') {
   const c = codeById(codeId);
   if (!c) return;
-  pushUndo(['undo.deleteCode', { code: c.name }], ['codes', 'segments']);
+  pushUndo(['undo.deleteCode', { code: c.name }], ['codes', 'segments', 'themes']);
   const changed = [], removed = [];
   for (const s of state.segments) {
     if (!s.codeIds.includes(codeId)) continue;
-    s.codeIds = s.codeIds.filter(x => x !== codeId);
-    (s.codeIds.length ? changed : removed).push(s);
+    const codeIds = s.codeIds.filter(x => x !== codeId);
+    if (codeIds.length) changed.push({ ...s, codeIds }); else removed.push(s.id);
   }
-  state.segments = state.segments.filter(s => !removed.includes(s));
-  state.codes = state.codes.filter(x => x.id !== codeId);
+  const themeOps = putOps('themes', state.themes.filter(t => (t.excludedSegIds || []).some(id => removed.includes(id))).map(t => ({ ...t, excludedSegIds: t.excludedSegIds.filter(id => !removed.includes(id)) })));
+  await saveChange([...putOps('segments', changed), ...delOps('segments', removed), ...themeOps, { store: 'codes', del: codeId }],
+    { category: 'codebook', ak: 'log.codeDeleted', ap: { code: c.name }, dk: 'log.d.affected', dp: { n: changed.length + removed.length }, reason });
   commitUndo();
-  await dbPutMany('segments', changed);
-  await dbDeleteMany('segments', removed.map(s => s.id));
-  await dbDelete('codes', codeId);
-  await recordLog({ category: 'codebook', ak: 'log.codeDeleted', ap: { code: c.name }, dk: 'log.d.affected', dp: { n: changed.length + removed.length }, reason });
-  if (removed.some(s => s.id === state.activeSegId)) state.activeSegId = null;
+  if (removed.includes(state.activeSegId)) state.activeSegId = null;
   renderAll();
 }
 
@@ -730,16 +697,15 @@ function renderSegmentPanel() {
     <button id="segDelete" class="mt-1 text-[11px] text-rose-600 hover:underline cursor-pointer">${escapeHtml(tr('seg.remove'))}</button>`;
   el.querySelector('#segClose').onclick = () => { state.activeSegId = null; renderViewer(); renderSegmentPanel(); if (state.pendingSel) renderSelectionPanel(); };
   el.querySelector('#segKey').onclick = async () => {
-    seg.key = !seg.key;
-    await dbPut('segments', seg);
+    // ★ marks an extract as illustrative: a decision for the write-up, logged with the coding actions
+    const key = !seg.key;
+    await saveChange([{ store: 'segments', put: { ...seg, key } }], { category: 'coding', ak: key ? 'log.keySet' : 'log.keyUnset', detail: `“${clip(seg.text, 120)}”` });
     renderViewer(); renderSegmentPanel();
   };
   el.querySelectorAll('.seg-uncode').forEach(b => b.onclick = async () => {
     const c = codeById(b.dataset.code);
     if (seg.codeIds.length === 1) { await deleteSegment(seg); return; }
-    seg.codeIds = seg.codeIds.filter(x => x !== b.dataset.code);
-    await dbPut('segments', seg);
-    await recordLog({ category: 'coding', ak: 'log.uncoded', ap: { code: c?.name || '' }, detail: `“${clip(seg.text, 120)}”` });
+    await saveChange([{ store: 'segments', put: { ...seg, codeIds: seg.codeIds.filter(x => x !== b.dataset.code) } }], { category: 'coding', ak: 'log.uncoded', ap: { code: c?.name || '' }, detail: `“${clip(seg.text, 120)}”` });
     renderViewer(); renderCodebook(); renderSegmentPanel();
   });
   const add = el.querySelector('#segAddCode');
@@ -748,8 +714,8 @@ function renderSegmentPanel() {
   bindPendingCommit(memo, async () => {
     const v = memo.value.trim();
     if (v === (seg.memo || '')) return;
-    seg.memo = v;
-    await dbPut('segments', seg);
+    seg.memo = v; // a text field: memory first, so a re-render right after shows the text (ARCHITECTURE.md §6)
+    await saveChange([{ store: 'segments', put: { ...seg } }]);
   });
   el.querySelector('#segDelete').onclick = () => deleteSegment(seg);
   const whole = wholeLineRange(seg);
@@ -759,11 +725,10 @@ function renderSegmentPanel() {
 }
 
 async function deleteSegment(seg) {
-  pushUndo(['undo.removeExtract', {}], ['segments']);
-  state.segments = state.segments.filter(s => s.id !== seg.id);
+  pushUndo(['undo.removeExtract', {}], ['segments', 'themes']);
+  const themeOps = putOps('themes', state.themes.filter(t => (t.excludedSegIds || []).includes(seg.id)).map(t => ({ ...t, excludedSegIds: t.excludedSegIds.filter(id => id !== seg.id) })));
+  await saveChange([{ store: 'segments', del: seg.id }, ...themeOps], { category: 'coding', ak: 'log.extractRemoved', detail: `${seg.codeIds.map(c => codeById(c)?.name).filter(Boolean).join(', ')} · “${clip(seg.text, 120)}”` });
   commitUndo();
-  await dbDelete('segments', seg.id);
-  await recordLog({ category: 'coding', ak: 'log.extractRemoved', detail: `${seg.codeIds.map(c => codeById(c)?.name).filter(Boolean).join(', ')} · “${clip(seg.text, 120)}”` });
   state.activeSegId = null;
   renderViewer(); renderDocList(); renderCodebook(); renderSegmentPanel();
 }
@@ -781,9 +746,8 @@ function setupCodingEvents() {
   document.getElementById('docDefaultParticipant').onchange = async (e) => {
     const doc = docById(state.activeDocId);
     if (!doc) return;
-    doc.defaultParticipantId = e.target.value || null;
-    await dbPut('docs', doc);
-    await recordLog({ category: 'participants', ak: 'log.defaultPar', ap: { doc: doc.name }, to: participantById(doc.defaultParticipantId)?.label || '—' });
+    const pid = e.target.value || null;
+    await saveChange([{ store: 'docs', put: { ...doc, defaultParticipantId: pid } }], { category: 'participants', ak: 'log.defaultPar', ap: { doc: doc.name }, to: participantById(pid)?.label || '—' });
     renderViewer(); renderParticipantList();
   };
   document.getElementById('docNoteToggle').onclick = () => document.getElementById('docNotePanel').classList.toggle('hidden');
@@ -794,9 +758,8 @@ function setupCodingEvents() {
     const v = docNote.value.trim();
     if (v === (doc.note || '')) return;
     const had = !!doc.note;
-    doc.note = v;
-    await dbPut('docs', doc);
-    if (!had && doc.note) await recordLog({ category: 'familiarisation', ak: 'log.famNotes', ap: { doc: doc.name } });
+    doc.note = v; // a text field: memory first (ARCHITECTURE.md §6)
+    await saveChange([{ store: 'docs', put: { ...doc } }], !had && v ? { category: 'familiarisation', ak: 'log.famNotes', ap: { doc: doc.name } } : []);
     renderDocHeader();
   });
   setupViewerEvents();
@@ -821,26 +784,20 @@ function wholeLineRange(seg) {
 async function resizeSegment(seg, s, e) {
   const doc = docById(seg.docId);
   if (!doc || e <= s || (s === seg.s && e === seg.e)) return;
-  pushUndo(['undo.resizeExtract', {}], ['segments']);
+  pushUndo(['undo.resizeExtract', {}], ['segments', 'themes']);
   const oldText = seg.text;
   const twin = state.segments.find(x => x !== seg && x.docId === seg.docId && x.s === s && x.e === e);
-  let keep = seg;
-  if (twin) {
-    for (const c of seg.codeIds) if (!twin.codeIds.includes(c)) twin.codeIds.push(c);
-    twin.memo = [twin.memo, seg.memo].filter(Boolean).join('\n');
-    twin.key = !!(twin.key || seg.key);
-    state.segments = state.segments.filter(x => x !== seg);
-    keep = twin;
-  } else {
-    seg.s = s; seg.e = e; seg.text = doc.text.slice(s, e);
-  }
+  const keep = twin
+    ? { ...twin, codeIds: [...new Set([...twin.codeIds, ...seg.codeIds])], memo: [twin.memo, seg.memo].filter(Boolean).join('\n'), key: !!(twin.key || seg.key) }
+    : { ...seg, s, e, text: doc.text.slice(s, e) };
+  // a theme that left the merged-away extract out now leaves out the one it became
+  const themeOps = twin ? putOps('themes', state.themes.filter(t => (t.excludedSegIds || []).includes(seg.id)).map(t => ({ ...t, excludedSegIds: [...new Set(t.excludedSegIds.map(id => (id === seg.id ? twin.id : id)))] }))) : [];
+  clearPendingSelection();
+  await saveChange([...(twin ? [{ store: 'segments', del: seg.id }] : []), { store: 'segments', put: keep }, ...themeOps],
+    { category: 'coding', ak: 'log.extractResized', ap: { codes: keep.codeIds.map(c => codeById(c)?.name).filter(Boolean).join(', ') }, detail: doc.name, from: clip(oldText, 160), to: clip(keep.text, 160) });
   commitUndo();
   state.activeSegId = keep.id;
-  clearPendingSelection();
   renderViewer(); renderDocList(); renderCodebook(); renderSegmentPanel();
-  if (twin) await dbDelete('segments', seg.id);
-  await dbPut('segments', keep);
-  await recordLog({ category: 'coding', ak: 'log.extractResized', ap: { codes: keep.codeIds.map(c => codeById(c)?.name).filter(Boolean).join(', ') }, detail: doc.name, from: clip(oldText, 160), to: clip(keep.text, 160) });
   showToast(tr(twin ? 'toast.resizedMerged' : 'toast.resized'), 'success');
 }
 
@@ -1055,21 +1012,16 @@ async function splitCode(sourceId, segIds, name, { keep = false, sameThemes = tr
   if (!src) return;
   const existing = state.codes.find(x => x.name.toLowerCase() === name.toLowerCase());
   pushUndo(['undo.split', { src: src.name, tgt: existing?.name || name }], ['codes', 'segments']);
-  const { code: tgt, saved } = makeCode(name);
-  await saved;
-  if (sameThemes) for (const t of src.themeIds) if (!tgt.themeIds.includes(t)) tgt.themeIds.push(t);
-  const changed = [];
-  for (const s of state.segments) {
-    if (!segIds.includes(s.id) || !s.codeIds.includes(sourceId)) continue;
-    if (!keep) s.codeIds = s.codeIds.filter(x => x !== sourceId);
-    if (!s.codeIds.includes(tgt.id)) s.codeIds.push(tgt.id);
-    changed.push(s);
-  }
+  const tgt = await makeCode(name);
+  const nextTgt = sameThemes ? { ...tgt, themeIds: [...new Set([...tgt.themeIds, ...src.themeIds])] } : tgt;
+  const changed = state.segments.filter(s => segIds.includes(s.id) && s.codeIds.includes(sourceId)).map(s => {
+    const codeIds = keep ? s.codeIds : s.codeIds.filter(x => x !== sourceId);
+    return { ...s, codeIds: codeIds.includes(tgt.id) ? codeIds : [...codeIds, tgt.id] };
+  });
+  await saveChange([{ store: 'codes', put: nextTgt }, ...putOps('segments', changed)],
+    { category: 'codebook', ak: keep ? 'log.codeSplitCopy' : 'log.codeSplit', ap: { src: src.name, tgt: tgt.name }, dk: 'log.d.recoded', dp: { n: changed.length }, from: src.name, to: tgt.name, reason });
   commitUndo();
   renderAll();
-  await dbPut('codes', tgt);
-  await dbPutMany('segments', changed);
-  await recordLog({ category: 'codebook', ak: keep ? 'log.codeSplitCopy' : 'log.codeSplit', ap: { src: src.name, tgt: tgt.name }, dk: 'log.d.recoded', dp: { n: changed.length }, from: src.name, to: tgt.name, reason });
   showToast(tr('toast.split', { n: changed.length, tgt: tgt.name }), 'success');
 }
 

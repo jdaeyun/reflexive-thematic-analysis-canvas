@@ -111,3 +111,65 @@ test('logic.js uses nothing of the page, `state`, IndexedDB or tr()', () => {
   const found = [/\bdocument\./, /\bwindow\./, /\blocalStorage\b/, /\bindexedDB\b/, /\bstate\./, /\btr\(/, /\bdbPut/, /\brecordLog\b/, /\brender[A-Z]/].filter(re => re.test(src)).map(String);
   assert.deepEqual(found, []);
 });
+
+// ---- One save path: ops, projections, undo, repair ----
+test('applyOps: put keeps the identity of a record already there; del removes; meta is replaced in place', () => {
+  const t = { id: 't1', name: 'A', status: 'candidate' };
+  const p = project({ themes: [t], meta: { mapLinks: [], name: 'x' } });
+  const meta = p.meta;
+  L.applyOps(p, [{ store: 'themes', put: { id: 't1', name: 'B' } }, { store: 'themes', put: { id: 't2', name: 'C' } }, { store: 'meta', put: { mapLinks: [1] } }]);
+  assert.equal(p.themes[0], t);
+  assert.deepEqual(t, { id: 't1', name: 'B' });
+  assert.equal(p.themes.length, 2);
+  assert.equal(p.meta, meta);
+  assert.deepEqual(p.meta, { mapLinks: [1] });
+  L.applyOps(p, [{ store: 'themes', del: 't1' }]);
+  assert.deepEqual(p.themes.map(x => x.id), ['t2']);
+});
+
+test('projectAfter leaves the project as it is; structureSnapshot reads the projection', () => {
+  const p = project({
+    codes: [{ id: 'c1', name: 'one', themeIds: ['t1'], order: 0 }, { id: 'c2', name: 'two', themeIds: [], order: 1 }],
+    themes: [{ id: 't1', name: 'T', parentId: null, status: 'candidate', order: 0 }],
+    segments: [{ id: 's1', docId: 'd', s: 0, e: 1, codeIds: ['c1', 'c2'] }]
+  });
+  const ops = [{ store: 'themes', put: { ...p.themes[0], status: 'defined' } }, { store: 'codes', put: { ...p.codes[1], themeIds: ['t1'] } }];
+  const snap = L.structureSnapshot(L.projectAfter(p, ops));
+  assert.equal(p.themes[0].status, 'candidate');
+  assert.deepEqual(p.codes[1].themeIds, []);
+  assert.equal(snap.themes[0].status, 'defined');
+  assert.deepEqual(snap.themes[0].codes.map(c => [c.name, c.n]), [['one', 1], ['two', 1]]);
+  assert.deepEqual(snap.unassigned, []);
+  assert.deepEqual(L.structureSnapshot(p).unassigned.map(c => c.id), ['c2']);
+});
+
+test('undoOps: a step is undone field by field; a later change to another field stays', () => {
+  const before = { id: 't1', name: 'A', status: 'candidate' };
+  const after = { id: 't1', name: 'A', status: 'defined' };
+  const p = project({ themes: [{ ...after, definition: 'written later' }], meta: { mapLinks: [], name: 'n' } });
+  const diff = { themes: new Map([['t1', { b: JSON.stringify(before), a: JSON.stringify(after) }], ['t2', { b: undefined, a: '{"id":"t2"}' }]]) };
+  p.themes.push({ id: 't2' });
+  const ops = L.undoOps(p, diff);
+  L.applyOps(p, ops);
+  assert.deepEqual(p.themes, [{ id: 't1', name: 'A', status: 'candidate', definition: 'written later' }]);
+});
+
+test('referenceRepairOps: what points at something gone, as ops; the project is not changed', () => {
+  const p = project({
+    docs: [docOf('d1', 'abc')],
+    codes: [{ id: 'c1', name: 'one', themeIds: ['gone'] }],
+    segments: [{ id: 's1', docId: 'd1', s: 0, e: 1, text: 'a', codeIds: ['c1', 'cx'] }, { id: 's2', docId: 'dx', s: 0, e: 1, text: 'a', codeIds: ['c1'] }, { id: 's3', docId: 'd1', s: 1, e: 2, text: 'b', codeIds: ['cx'] }],
+    themes: [{ id: 't1', name: 'T', parentId: 'gone', status: 'candidate', excludedSegIds: ['s1', 's2'] }],
+    meta: { mapLinks: [{ id: 'l', from: 't1', to: 'gone' }] }
+  });
+  const copy = JSON.parse(JSON.stringify(p));
+  const ops = L.referenceRepairOps(p);
+  assert.deepEqual(p, copy);
+  L.applyOps(p, ops);
+  assert.deepEqual(p.segments.map(s => [s.id, s.codeIds]), [['s1', ['c1']]]);
+  assert.deepEqual(p.codes[0].themeIds, []);
+  assert.equal(p.themes[0].parentId, null);
+  assert.deepEqual(p.themes[0].excludedSegIds, ['s1']);
+  assert.deepEqual(p.meta.mapLinks, []);
+  assert.deepEqual(L.checkInvariants(p), []);
+});

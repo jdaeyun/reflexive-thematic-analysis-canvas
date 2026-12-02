@@ -156,22 +156,20 @@ async function setAsideExtract(themeId, segId) {
   const t = themeById(themeId), seg = state.segments.find(s => s.id === segId);
   if (!t || !seg) return;
   pushUndo(['undo.setAside', {}], ['themes']);
-  t.excludedSegIds = [...new Set([...(t.excludedSegIds || []), segId])];
+  const [entry] = await saveChange([{ store: 'themes', put: { ...t, excludedSegIds: [...new Set([...(t.excludedSegIds || []), segId])] } }],
+    { category: 'themes', ak: 'log.extractSetAside', ap: { theme: t.name }, detail: `“${clip(seg.text, 120)}”` });
   commitUndo();
   renderThemesView();
-  await dbPut('themes', t);
-  const entry = await recordLog({ category: 'themes', ak: 'log.extractSetAside', ap: { theme: t.name }, detail: `“${clip(seg.text, 120)}”` });
   promptNote({ title: tr('prompt.setAside', { theme: clip(t.name, 40) }), placeholder: tr('prompt.setAsidePh'), logEntry: entry });
 }
 async function putBackExtract(themeId, segId) {
   const t = themeById(themeId), seg = state.segments.find(s => s.id === segId);
   if (!t || !seg) return;
   pushUndo(['undo.putBack', {}], ['themes']);
-  t.excludedSegIds = (t.excludedSegIds || []).filter(id => id !== segId);
+  await saveChange([{ store: 'themes', put: { ...t, excludedSegIds: (t.excludedSegIds || []).filter(id => id !== segId) } }],
+    { category: 'themes', ak: 'log.extractPutBack', ap: { theme: t.name }, detail: `“${clip(seg.text, 120)}”` });
   commitUndo();
   renderThemesView();
-  await dbPut('themes', t);
-  await recordLog({ category: 'themes', ak: 'log.extractPutBack', ap: { theme: t.name }, detail: `“${clip(seg.text, 120)}”` });
 }
 
 function themeCardHtml(t, depth, idx, total) {
@@ -268,10 +266,9 @@ function bindThemeCards(root) {
       const v = nameEl.value.trim();
       if (!v || v === t.name) { nameEl.value = t.name; return; }
       const from = t.name;
-      t.name = v;
+      t.name = v; // a text field: memory first (ARCHITECTURE.md §6)
       renderThemeToolbar();
-      await dbPut('themes', t);
-      await recordLog({ category: 'themes', ak: t.parentId ? 'log.subRenamed' : 'log.themeRenamed', from, to: v });
+      await saveChange([{ store: 'themes', put: { ...t } }], { category: 'themes', ak: t.parentId ? 'log.subRenamed' : 'log.themeRenamed', from, to: v });
     });
     one('.theme-add-code')?.addEventListener('change', async (e) => {
       if (e.target.value) await addCodeToTheme(e.target.value, tid, null);
@@ -279,10 +276,9 @@ function bindThemeCards(root) {
     one('.theme-status').addEventListener('change', async (e) => {
       const v = e.target.value;
       const from = t.status;
-      t.status = v;
+      const ops = [{ store: 'themes', put: { ...t, status: v } }];
+      const [entry] = await saveChange(ops, { category: 'themes', ak: 'log.statusChanged', ap: { theme: t.name }, from, to: v, ft: 'status', snapshot: takeSnapshot(ops) });
       renderThemesView();
-      await dbPut('themes', t);
-      const entry = await recordLog({ category: 'themes', ak: 'log.statusChanged', ap: { theme: t.name }, from, to: v, ft: 'status', snapshot: takeSnapshot() });
       // Moving a theme back is part of the recursive process, not a step backwards: say so in the prompt
       const rank = { candidate: 0, reviewed: 1, defined: 2 };
       const back = v in rank && from in rank && rank[v] < rank[from];
@@ -311,9 +307,8 @@ function bindThemeCards(root) {
       bindPendingCommit(box, async () => {
         const v = box.value.trim(), from = t[key] || '';
         if (v === from) return;
-        t[key] = v;
-        await dbPut('themes', t);
-        await recordLog({ category: 'themes', ak, ap: { theme: t.name }, from, to: v });
+        t[key] = v; // a text field: memory first (ARCHITECTURE.md §6)
+        await saveChange([{ store: 'themes', put: { ...t } }], { category: 'themes', ak, ap: { theme: t.name }, from, to: v });
       });
     }
 
@@ -346,10 +341,8 @@ async function createTheme(name, parentId = null) {
   const clean = String(name || '').trim();
   if (!clean) return;
   const t = { id: uid('thm'), name: clean, parentId, status: 'candidate', definition: '', reviewNote: '', order: sortedThemes(parentId).length, createdAt: Date.now() };
-  state.themes.push(t);
-  await dbPut('themes', t);
   const parent = parentId ? themeById(parentId) : null;
-  const entry = await recordLog({ category: 'themes', ak: parent ? 'log.subCreated' : 'log.themeCreated', ap: { theme: t.name, parent: parent?.name || '' } });
+  const [entry] = await saveChange([{ store: 'themes', put: t }], { category: 'themes', ak: parent ? 'log.subCreated' : 'log.themeCreated', ap: { theme: t.name, parent: parent?.name || '' } });
   state.lastThemeId = t.id;
   if (!parent && state.themes.length === 1) {
     promptNote({ title: tr('prompt.firstTheme'), placeholder: tr('prompt.firstThemePh'), mode: 'journal', logEntry: entry, ttl: 20000 });
@@ -363,20 +356,17 @@ async function createTheme(name, parentId = null) {
 async function addCodeToTheme(codeId, themeId, fromThemeId) {
   const c = codeById(codeId), t = themeById(themeId);
   if (!c || !t || fromThemeId === themeId) return;
-  if (fromThemeId) c.themeIds = c.themeIds.filter(x => x !== fromThemeId);
-  if (!c.themeIds.includes(themeId)) c.themeIds.push(themeId);
-  await dbPut('codes', c);
+  const kept = fromThemeId ? c.themeIds.filter(x => x !== fromThemeId) : c.themeIds;
   const from = fromThemeId ? themeById(fromThemeId) : null;
-  await recordLog({ category: 'themes', ak: from ? 'log.codeMoved' : 'log.codeAddedToTheme', ap: { code: c.name, from: from?.name || '', theme: t.name } });
+  await saveChange([{ store: 'codes', put: { ...c, themeIds: kept.includes(themeId) ? kept : [...kept, themeId] } }],
+    { category: 'themes', ak: from ? 'log.codeMoved' : 'log.codeAddedToTheme', ap: { code: c.name, from: from?.name || '', theme: t.name } });
   renderThemesView();
 }
 
 async function removeCodeFromTheme(codeId, themeId) {
   const c = codeById(codeId), t = themeById(themeId);
   if (!c || !t) return;
-  c.themeIds = c.themeIds.filter(x => x !== themeId);
-  await dbPut('codes', c);
-  await recordLog({ category: 'themes', ak: 'log.codeRemovedFromTheme', ap: { code: c.name, theme: t.name } });
+  await saveChange([{ store: 'codes', put: { ...c, themeIds: c.themeIds.filter(x => x !== themeId) } }], { category: 'themes', ak: 'log.codeRemovedFromTheme', ap: { code: c.name, theme: t.name } });
   renderThemesView();
 }
 
@@ -387,8 +377,8 @@ async function moveTheme(themeId, dir) {
   const j = i + dir;
   if (j < 0 || j >= list.length) return;
   [list[i], list[j]] = [list[j], list[i]];
-  list.forEach((x, k) => x.order = k);
-  await dbPutMany('themes', list);
+  // the order of themes on the board is layout, not an interpretive change: no entry
+  await saveChange(putOps('themes', list.map((x, k) => ({ ...x, order: k }))));
   renderThemeBoard();
 }
 
@@ -398,20 +388,18 @@ async function deleteTheme(themeId) {
   const subs = state.themes.filter(x => x.parentId === themeId);
   if (!confirm(tr('theme.confirmDelete', { theme: t.name, n: subs.length }))) return;
   pushUndo(['undo.deleteTheme', { theme: t.name }], ['themes', 'codes', 'meta']);
-  for (const s of subs) s.parentId = null;
   const changed = state.codes.filter(c => c.themeIds.includes(themeId));
-  for (const c of changed) c.themeIds = c.themeIds.filter(x => x !== themeId);
-  state.themes = state.themes.filter(x => x.id !== themeId);
+  const ops = [
+    ...putOps('themes', subs.map(s => ({ ...s, parentId: null }))),
+    ...putOps('codes', changed.map(c => ({ ...c, themeIds: c.themeIds.filter(x => x !== themeId) }))),
+    { store: 'themes', del: themeId }
+  ];
   // links on the thematic map that touched this theme go with it (back again on undo)
-  const linksBefore = Array.isArray(state.meta.mapLinks) ? state.meta.mapLinks.length : 0;
-  if (linksBefore) state.meta.mapLinks = state.meta.mapLinks.filter(l => l.from !== themeId && l.to !== themeId);
+  const links = state.meta.mapLinks || [];
+  if (links.some(l => l.from === themeId || l.to === themeId)) ops.push({ store: 'meta', put: { ...state.meta, mapLinks: links.filter(l => l.from !== themeId && l.to !== themeId) } });
+  const [entry] = await saveChange(ops, { category: 'themes', ak: t.parentId ? 'log.subDeleted' : 'log.themeDeleted', ap: { theme: t.name }, dk: 'log.d.returned', dp: { n: changed.length }, snapshot: takeSnapshot(ops) });
   commitUndo();
-  await dbPutMany('themes', subs);
-  await dbPutMany('codes', changed);
-  await dbDelete('themes', themeId);
-  if (linksBefore !== (state.meta.mapLinks || []).length) await saveMeta();
   renderThemesView();
-  const entry = await recordLog({ category: 'themes', ak: t.parentId ? 'log.subDeleted' : 'log.themeDeleted', ap: { theme: t.name }, dk: 'log.d.returned', dp: { n: changed.length }, snapshot: takeSnapshot() });
   promptNote({ title: tr('prompt.deleted', { theme: clip(t.name, 40) }), logEntry: entry });
 }
 

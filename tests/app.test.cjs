@@ -36,7 +36,7 @@ async function seed(page) {
     const text = 'P1: I felt alone at first.\nP1: Later the group helped me.\nP2: Nobody listened.';
     const { blocks } = textToDoc(text);
     const doc = await addDocument({ name: 'd.txt', kind: 'txt', encoding: 'UTF-8', text, blocks });
-    const a = makeCode('A').code, b = makeCode('B').code;
+    const a = (await makeCode('A')), b = (await makeCode('B'));
     await applyCodeToRange(a.id, { docId: doc.id, s: 4, e: 26 });
     await applyCodeToRange(b.id, { docId: doc.id, s: 31, e: 57 });
     return { docId: doc.id, a: a.id, b: b.id };
@@ -48,7 +48,7 @@ test('undo of a deletion keeps the work done after it', async () => {
   const ids = await seed(page);
   const r = await page.evaluate(async ({ docId, a, b }) => {
     await deleteCode(a);
-    const c = makeCode('C').code;
+    const c = (await makeCode('C'));
     await applyCodeToRange(c.id, { docId, s: 62, e: 78 });  // later work
     await applyCodeToRange(b, { docId, s: 62, e: 78 });     // later work on the same extract
     await performUndo();
@@ -71,7 +71,7 @@ test('undo merges a later change to the same extract', async () => {
   const r = await page.evaluate(async ({ docId, a, b }) => {
     await applyCodeToRange(b, { docId, s: 4, e: 26 }); // extract 4–26 now has A + B
     await deleteCode(a);                                 // → B only
-    const c = makeCode('C').code;
+    const c = (await makeCode('C'));
     await applyCodeToRange(c.id, { docId, s: 4, e: 26 }); // later: B + C
     await performUndo();
     const seg = state.segments.find(s => s.s === 4);
@@ -104,15 +104,15 @@ test('undo of a journal deletion does not remove entries logged afterwards', asy
   const r = await page.evaluate(async () => {
     const note = await recordLog({ category: 'journal', ak: 'jt.memo', detail: 'first thought' });
     pushUndo(['undo.deleteJournal', {}], ['logs']);
-    state.logs = state.logs.filter(l => l.id !== note.id);
-    commitUndo();
-    await dbDelete('logs', note.id);
+    const kept = await saveChange([{ store: 'logs', del: note.id }], { category: 'journal', ak: 'log.journalDeleted', ap: { type: note.ak, time: note.ts } });
+    commitUndo({ keep: kept.map(e => e.id) });
     await recordLog({ category: 'journal', ak: 'jt.memo', detail: 'later thought' });
     await performUndo();
     const stored = await dbGetAll('logs');
-    return { mem: state.logs.map(l => l.detail), stored: stored.map(l => l.detail) };
+    return { mem: state.logs.map(l => l.detail), stored: stored.map(l => l.detail), noted: stored.some(l => l.ak === 'log.journalDeleted') };
   });
   assert.ok(r.mem.includes('first thought') && r.mem.includes('later thought'));
+  assert.ok(r.noted, 'the record keeps that a note was removed, also after Undo');
   assert.ok(r.stored.includes('first thought') && r.stored.includes('later thought'));
   await close();
 });
@@ -754,7 +754,7 @@ test('a backup without texts also reconnects to the original .txt file, whatever
     const raw = 'P1: I felt alone at first.\nP2: Nobody listened.';
     const { text, blocks } = textToDoc(raw);
     const doc = await addDocument({ name: 'interview.txt', kind: 'txt', encoding: 'UTF-8', text, blocks });
-    await applyCodeToRange(makeCode('A').code.id, { docId: doc.id, s: 4, e: 26 });
+    await applyCodeToRange((await makeCode('A')).id, { docId: doc.id, s: 4, e: 26 });
   });
   const files = await splitBackup(page);
   const r = await page.evaluate(async (files) => {
@@ -823,7 +823,7 @@ async function importRevisionSample(page, lang) {
     const body = l => l.replace(/^P04[:：]\s*/, '');
     const code = async (line, name) => {
       const t = body(L[line]); const s = doc.text.indexOf(t);
-      await applyCodeToRange(makeCode(name).code.id, { docId: doc.id, s, e: s + t.length });
+      await applyCodeToRange((await makeCode(name)).id, { docId: doc.id, s, e: s + t.length });
       return state.segments.find(x => x.docId === doc.id && x.s === s);
     };
     const named = await code(1, 'Alone'), typo = await code(3, 'No help'), gone = await code(6, 'Small things'), same = await code(7, 'Asking');
@@ -934,7 +934,7 @@ test('a CSV document is corrected with the same column choices, keeping its spea
     const doc = state.docs[0];
     state.activeDocId = doc.id;
     const s = doc.text.indexOf('I trust');
-    await applyCodeToRange(makeCode('Trust').code.id, { docId: doc.id, s, e: s + 'I trust Ms Sato completely'.length });
+    await applyCodeToRange((await makeCode('Trust')).id, { docId: doc.id, s, e: s + 'I trust Ms Sato completely'.length });
     const fixed = 'id,answer\nR1,I trust [nurse C] completely\nR2,Nights are long\n';
     const q = startRevision(new File([fixed], 'survey_fixed.csv'));
     await new Promise(x => setTimeout(x, 100));
@@ -990,7 +990,7 @@ test('at start-up, links to records that are gone are repaired and the repair is
   await page.evaluate(async () => {
     const { text, blocks } = textToDoc('P1: hello there');
     const doc = await addDocument({ name: 'd.txt', kind: 'txt', encoding: 'UTF-8', text, blocks });
-    const c = makeCode('A').code;
+    const c = (await makeCode('A'));
     await applyCodeToRange(c.id, { docId: doc.id, s: 4, e: 9 });
     // break it behind the app's back: a theme that is gone, and an extract copy that no longer matches its text
     c.themeIds = ['thm_gone']; await dbPut('codes', c);
@@ -1001,4 +1001,46 @@ test('at start-up, links to records that are gone are repaired and the repair is
   const r = await page.evaluate(() => ({ problems: checkInvariants(state), logged: state.logs.some(l => l.ak === 'log.integrityRepaired'), text: state.segments[0].text }));
   assert.deepEqual(r, { problems: [], logged: true, text: 'hello' });
   await context.close();
+});
+
+test('one save path: a change that cannot be stored leaves the project in memory as it was', async () => {
+  const { page, close } = await openApp();
+  const ids = await seed(page);
+  const r = await page.evaluate(async ({ a }) => {
+    const before = JSON.stringify({ c: state.codes, s: state.segments, t: state.themes, l: state.logs.length });
+    commitUndo();
+    const steps = state.undoStack.length;
+    const real = window.dbCommit;
+    window.dbCommit = async () => { throw new Error('disk full'); };
+    const errors = [];
+    for (const f of [() => createTheme('X'), () => makeCode('C'), () => deleteCode(a)]) {
+      try { await f(); } catch (e) { errors.push(e.message); }
+    }
+    window.dbCommit = real;
+    commitUndo(); // what the next change or Undo does first
+    const openSteps = state.undoStack.length - steps;
+    return { openSteps, same: before === JSON.stringify({ c: state.codes, s: state.segments, t: state.themes, l: state.logs.length }), errors };
+  }, ids);
+  assert.ok(r.same, 'nothing changed in memory');
+  assert.equal(r.openSteps, 0, 'a change that was not stored leaves no Undo step');
+  assert.ok(r.errors.length >= 2, r.errors.join());
+  await close();
+});
+
+test('a status change records the structure as it is after the change', async () => {
+  const { page, close } = await openApp();
+  const ids = await seed(page);
+  const themeId = await seedTheme(page);
+  const status = await page.evaluate(async ({ themeId, a }) => {
+    await addCodeToTheme(a, themeId);
+    renderThemesView();
+    const sel = document.querySelector(`.theme-card[data-theme="${themeId}"] .theme-status`);
+    sel.value = 'defined';
+    sel.dispatchEvent(new Event('change'));
+    await new Promise(r => setTimeout(r, 300));
+    const e = state.logs.filter(l => l.ak === 'log.statusChanged').pop();
+    return e?.snapshot?.themes.find(t => t.id === themeId)?.status;
+  }, { themeId, a: ids.a });
+  assert.equal(status, 'defined');
+  await close();
 });

@@ -86,19 +86,20 @@ async function saveProjectModal() {
   const name = document.getElementById('projName').value.trim();
   const question = document.getElementById('projQuestion').value.trim();
   const approach = 'reflexive'; // the only approach supported for now
+  const next = { ...state.meta, name, question, approach };
+  const entries = [];
   if (name !== state.meta.name || question !== state.meta.question) {
-    await recordLog({ category: 'system', ak: 'log.setup', detail: [name, question].filter(Boolean).join(' — ') });
+    entries.push({ category: 'system', ak: 'log.setup', detail: [name, question].filter(Boolean).join(' — ') });
   }
   // Positioning fields are interpretive choices: log each change with before / after
   for (const [id, key] of PROJECT_FIELDS) {
     const v = document.getElementById(id).value.trim();
     if (v === (state.meta[key] || '')) continue;
     const ft = key === 'orientInductive' ? 'orientInd' : key === 'orientLatent' ? 'orientLat' : null;
-    await recordLog({ category: 'familiarisation', ak: `log.meta.${key}`, from: state.meta[key] || '', to: v, ft });
-    state.meta[key] = v;
+    entries.push({ category: 'familiarisation', ak: `log.meta.${key}`, from: state.meta[key] || '', to: v, ft });
+    next[key] = v;
   }
-  Object.assign(state.meta, { name, question, approach });
-  await saveMeta();
+  await saveChange([{ store: 'meta', put: next }], entries);
   document.getElementById('projectModal').classList.add('hidden');
   renderAll();
 }
@@ -119,9 +120,11 @@ async function checkProjectIntegrity({ repair = false } = {}) {
       if (seg && doc) seg.text = doc.text.slice(seg.s, seg.e);
     }
     repairReferences();
-    try { await dbReplaceProject(state, state.meta); } catch (e) { console.error('integrity repair', e); }
     problems = checkInvariants(state);
-    if (problems.length < n) await recordLog({ category: 'system', ak: 'log.integrityRepaired', ap: { n: n - problems.length } });
+    // the entry goes into the same write as the repaired project
+    if (problems.length < n) state.logs.push(logEntry({ category: 'system', ak: 'log.integrityRepaired', ap: { n: n - problems.length } }));
+    try { await dbReplaceProject(state, state.meta); } catch (e) { console.error('integrity repair', e); }
+    updateAuditBadge();
   }
   if (problems.length) {
     console.warn('Project rules not kept:', problems);
@@ -133,12 +136,12 @@ async function checkProjectIntegrity({ repair = false } = {}) {
 async function backupProject() {
   flushAllPendingSaves(); // the backup includes what was typed a moment ago
   await checkProjectIntegrity(); // reported, never blocking: a backup is most useful exactly when something is wrong
-  state.meta.lastBackupAt = Date.now(); // saved in the backup too: a restored project shows when that copy was made
-  const payload = { app: 'reflexive-thematic-analysis-canvas', schema: 1, appVersion: window.TA_CANVAS?.version || '', exportedAt: new Date().toISOString(), exportedBy: state.researcherId || '', meta: state.meta };
+  const meta = { ...state.meta, lastBackupAt: Date.now() }; // in the backup too: a restored project shows when that copy was made
+  const payload = { app: 'reflexive-thematic-analysis-canvas', schema: 1, appVersion: window.TA_CANVAS?.version || '', exportedAt: new Date().toISOString(), exportedBy: state.researcherId || '', meta };
   for (const c of COLLECTIONS) payload[c] = state[c];
   downloadBlob(new Blob([JSON.stringify(payload, null, 1)], { type: 'application/json' }), `${safeFileStem()}_${new Date().toISOString().slice(0, 10)}.json`);
+  await saveChange([{ store: 'meta', put: meta }]); // a backup changes nothing in the analysis: no entry
   renderLastBackup();
-  await saveMeta();
   promptNote({ title: tr('prompt.backup'), placeholder: tr('prompt.backupPh'), mode: 'journal', journalType: 'session', ttl: 15000 });
 }
 // Backup without document texts: two files. The analysis file holds the project without the text of the documents
@@ -146,7 +149,7 @@ async function backupProject() {
 // the document texts. Keep the texts file where the data must stay. Restoring the analysis file asks for the texts
 // file or the original .txt / .docx / .doc files and reconnects them by fingerprint. What the researcher wrote
 // (memos, definitions, narratives, journal) stays in the analysis file and may quote the data.
-const QUOTING_LOGS = new Set(['log.coded', 'log.uncoded', 'log.tagged', 'log.extractRemoved', 'log.extractResized', 'log.extractSetAside', 'log.extractPutBack', 'log.docRevised']);
+const QUOTING_LOGS = new Set(['log.keySet', 'log.keyUnset', 'log.coded', 'log.uncoded', 'log.tagged', 'log.extractRemoved', 'log.extractResized', 'log.extractSetAside', 'log.extractPutBack', 'log.docRevised']);
 function stripLogQuotes(l) {
   const out = { ...l };
   if (QUOTING_LOGS.has(l.ak)) { out.detail = ''; out.from = ''; out.to = ''; }
@@ -159,10 +162,10 @@ function stripLogQuotes(l) {
 async function backupWithoutTexts() {
   if (!confirm(tr('backupSplit.confirm'))) return;
   flushAllPendingSaves();
-  state.meta.lastBackupAt = Date.now();
+  const meta = { ...state.meta, lastBackupAt: Date.now() };
   const stamp = new Date().toISOString().slice(0, 10);
   const base = { schema: 1, appVersion: window.TA_CANVAS?.version || '', exportedAt: new Date().toISOString(), exportedBy: state.researcherId || '' };
-  const analysis = { app: 'reflexive-thematic-analysis-canvas', textless: true, ...base, meta: state.meta };
+  const analysis = { app: 'reflexive-thematic-analysis-canvas', textless: true, ...base, meta };
   for (const c of COLLECTIONS) analysis[c] = state[c];
   analysis.docs = state.docs.map(({ text, ...d }) => ({ ...d, textFingerprint: textFingerprint(text) }));
   analysis.segments = state.segments.map(s => ({ ...s, text: '' }));
@@ -170,9 +173,8 @@ async function backupWithoutTexts() {
   const texts = { app: 'reflexive-thematic-analysis-canvas-texts', ...base, docs: state.docs.map(d => ({ id: d.id, name: d.name, textFingerprint: textFingerprint(d.text), text: d.text })) };
   downloadBlob(new Blob([JSON.stringify(analysis, null, 1)], { type: 'application/json' }), `${safeFileStem()}_${stamp}_analysis.json`);
   downloadBlob(new Blob([JSON.stringify(texts)], { type: 'application/json' }), `${safeFileStem()}_${stamp}_texts.json`);
+  await saveChange([{ store: 'meta', put: meta }], { category: 'system', ak: 'log.backupSplit' });
   renderLastBackup();
-  await saveMeta();
-  await recordLog({ category: 'system', ak: 'log.backupSplit' });
 }
 
 // Restoring an analysis file: ask for the texts (texts file or original files) and fill them in by fingerprint.
@@ -266,6 +268,7 @@ async function restoreProject(file) {
   state.logs.sort((a, b) => a.ts - b.ts);
   state.docs.sort((a, b) => a.createdAt - b.createdAt);
   repairReferences(); // state only: everything is written in full below
+  state.logs.push(logEntry({ category: 'system', ak: 'log.restored', ap: { file: file.name } })); // in the same write
   try {
     await dbReplaceProject(state, state.meta);
   } catch (e) {
@@ -276,7 +279,7 @@ async function restoreProject(file) {
     alert(tr('restore.failed', { error: e?.message || String(e) }));
     return;
   }
-  await recordLog({ category: 'system', ak: 'log.restored', ap: { file: file.name } });
+  updateAuditBadge();
   state.undoStack = [];
   state.activeDocId = state.docs[0]?.id || null;
   state.activeSegId = null;
