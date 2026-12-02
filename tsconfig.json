@@ -1,0 +1,19 @@
+{
+  "//": "Type check only (npm run typecheck): tsc reads the app's classic scripts as one global scope, in load order. Nothing is emitted.",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "es2022",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "strict": false,
+    "skipLibCheck": true,
+    "types": []
+  },
+  "files": [
+    "types/globals.d.ts",
+    "app/version.js", "app/js/prefs.js", "app/js/messages-en.js", "app/js/messages-ja.js", "app/js/i18n.js",
+    "app/js/logic.js", "app/js/core.js", "app/js/importers.js", "app/js/coding.js", "app/js/revise.js", "app/js/themes.js",
+    "app/js/thematic-map.js", "app/js/audit.js", "app/js/journal.js", "app/js/export.js", "app/js/refi-qda.js", "app/js/app.js"
+  ]
+}

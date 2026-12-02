@@ -148,7 +148,7 @@ function xmlEsc(v) {
 }
 function isoTime(ts) {
   const d = new Date(ts || Date.now());
-  return isNaN(d) ? new Date().toISOString().replace(/\.\d+Z$/, 'Z') : d.toISOString().replace(/\.\d+Z$/, 'Z');
+  return isNaN(d.getTime()) ? new Date().toISOString().replace(/\.\d+Z$/, 'Z') : d.toISOString().replace(/\.\d+Z$/, 'Z');
 }
 // REFI-QDA positions count Unicode characters (code points); JavaScript strings count UTF-16 units.
 // Identity for text without surrogate pairs (almost all Japanese and European text).
@@ -514,6 +514,7 @@ async function importQdpx(file) {
     state.ptags.push(...ptags);
 
     // ---- Save: records and entries in one transaction ----
+    /** @type {EntryInput[]} */
     const logEntries = [{ category: 'import', ak: 'log.refiImported', ap: { file: file.name }, dk: 'log.d.refiImported', dp: { origin, d: newDocs.length, x: newSegs.length, c: newCodes.length, t: newThemes.length } }];
     // Memos not attached to anything become journal entries (marked as imported)
     for (const [g, n] of notesByGuid) {

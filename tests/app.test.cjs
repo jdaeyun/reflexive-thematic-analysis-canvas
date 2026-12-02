@@ -4,12 +4,32 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { chromium } = require('playwright');
+const http = require('node:http');
+const fs = require('node:fs');
+const playwright = require('playwright');
 
-const APP_URL = pathToFileURL(path.join(__dirname, '..', 'ta_canvas.html')).href;
-let browser;
-before(async () => { browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}); });
-after(async () => { await browser?.close(); });
+// TA_BROWSER=chromium (default) | firefox | webkit. TA_HTTP=1 serves the folder over http instead of file:// (CI runs
+// Chromium over file://, as the offline edition is opened, and Firefox / WebKit over http, as on GitHub Pages).
+const ENGINE = process.env.TA_BROWSER || 'chromium';
+const ROOT = path.join(__dirname, '..');
+let APP_URL = pathToFileURL(path.join(ROOT, 'ta_canvas.html')).href;
+let browser, server;
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.png': 'image/png' };
+before(async () => {
+  if (process.env.TA_HTTP) {
+    server = http.createServer((req, res) => {
+      const file = path.join(ROOT, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+      if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
+      res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+      fs.createReadStream(file).pipe(res);
+    });
+    await new Promise(r => server.listen(0, '127.0.0.1', r));
+    APP_URL = `http://127.0.0.1:${server.address().port}/ta_canvas.html`;
+  }
+  const opts = ENGINE === 'chromium' && process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {};
+  browser = await playwright[ENGINE].launch(opts);
+});
+after(async () => { await browser?.close(); server?.close(); });
 
 // The app asks with its own dialog (askConfirm / showNotice, core.js). In the tests it is answered as soon as it opens:
 // OK unless window.__askAnswer is false; every message shown is kept in window.__asked.

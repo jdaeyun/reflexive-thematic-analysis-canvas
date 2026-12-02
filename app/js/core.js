@@ -18,7 +18,7 @@ function initDB() {
   taDbPromise = new Promise((resolve, reject) => {
     const req = indexedDB.open(TA_DB_NAME, TA_DB_VERSION);
     req.onupgradeneeded = (e) => {
-      const db = e.target.result;
+      const db = req.result;
       for (const s of TA_STORES) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: 'id' });
     };
     req.onsuccess = () => resolve(req.result);
@@ -232,7 +232,8 @@ function showToast(msg, kind = 'info', { action = null } = {}) {
 // Views only draw: an element that does something carries data-action="name", and one listener per view root (set up
 // once, in the view's setup…Events) calls actions[name](el, id, event); id = idOf(el), e.g. the theme card it is in.
 // Buttons act on click, fields (select / input) on change. Text fields keep bindPendingCommit; drag and drop stays bound.
-function delegateActions(root, actions, idOf = () => null) {
+/** @param {Element|null} root @param {Record<string, (el: any, id: any, e: Event) => any>} actions @param {(el: any) => any} [idOf] */
+function delegateActions(root, actions, idOf = (el) => null) {
   if (!root) return;
   for (const type of ['click', 'change']) {
     root.addEventListener(type, (e) => {
@@ -429,6 +430,7 @@ function extractFilterLabel(f = state.extractFilter) {
 // entries in ONE transaction and only then brings `state` up to date (applyOps, logic.js): a write the browser refuses
 // changes nothing — not the database, not memory, not the record. Build the changed records as copies ({ ...t, name }),
 // never change `state` first (exceptions: text fields while typing, and drags; ARCHITECTURE.md §6).
+/** @param {EntryInput} entry */
 function logEntry({ category, ak, ap = {}, dk = null, dp = {}, action = '', detail = '', from = '', to = '', ft = null, reason = '', ctx = null, snapshot = null, linkedLogId = null }) {
   const entry = { id: uid('log'), ts: Date.now(), category, action: ak ? tr(ak, ap, 'en') : action, detail: dk ? tr(dk, dp, 'en') : detail, from, to, by: state.researcherId || '' };
   if (ak) { entry.ak = ak; entry.ap = ap; }
@@ -440,6 +442,7 @@ function logEntry({ category, ak, ap = {}, dk = null, dp = {}, action = '', deta
   if (linkedLogId) entry.linkedLogId = linkedLogId;
   return entry;
 }
+/** @param {Op[]} ops @param {EntryInput|EntryInput[]} [entries] @returns {Promise<any[]>} the entries as stored */
 async function saveChange(ops, entries = []) {
   const built = [entries].flat().filter(Boolean).map(e => (e.id && e.ts ? e : logEntry(e)));
   const all = [...ops, ...built.map(put => ({ store: 'logs', put }))];
@@ -450,6 +453,7 @@ async function saveChange(ops, entries = []) {
   return built;
 }
 // An entry on its own (a journal note, a note on an entry, an export): saveChange with no records
+/** @param {EntryInput} args */
 async function recordLog(args) {
   return (await saveChange([], [args]))[0];
 }

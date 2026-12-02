@@ -150,7 +150,7 @@ function renderThemeMap() {
   wrap.innerHTML = svg;
   const svgEl = wrap.querySelector('svg');
   svgEl.querySelectorAll('.map-node').forEach(g => {
-    g.addEventListener('pointerdown', (e) => {
+    g.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
       const id = g.dataset.theme;
       if (mapUi.linkMode) { e.preventDefault(); onMapLinkClick(id); return; }
       const t = themeById(id);

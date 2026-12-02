@@ -1,4 +1,5 @@
-# Browser tests: opens ta_canvas.html over file:// in Chromium and checks undo, restore, exports and more.
+# npm test (Node tests, the save rules, the type check, browser tests in Chromium over file://), then the browser tests
+# in Firefox and WebKit over http.
 name: Tests
 
 on:
@@ -22,3 +23,22 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
       - run: npm test
+
+  other-browsers:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: node --test tests/app.test.cjs
+        env:
+          TA_BROWSER: ${{ matrix.browser }}
+          TA_HTTP: '1'

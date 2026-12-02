@@ -41,7 +41,7 @@ function renderHeader() {
   renderLastBackup();
   // Website guide in the interface language
   const guide = document.getElementById('guideLink');
-  if (guide) guide.href = `${TA_SITE_URL}${LANG === 'ja' ? 'ja' : 'en'}/guide.html`;
+  if (guide) /** @type {HTMLAnchorElement} */ (guide).href = `${TA_SITE_URL}${LANG === 'ja' ? 'ja' : 'en'}/guide.html`;
 }
 const TA_SITE_URL = 'https://jdaeyun.github.io/reflexive-thematic-analysis-canvas/';
 
@@ -165,6 +165,7 @@ async function backupWithoutTexts() {
   const meta = { ...state.meta, lastBackupAt: Date.now() };
   const stamp = new Date().toISOString().slice(0, 10);
   const base = { format: PROJECT_FORMAT, appVersion: window.TA_CANVAS?.version || '', exportedAt: new Date().toISOString(), exportedBy: state.researcherId || '' };
+  /** @type {Record<string, any>} */
   const analysis = { app: 'reflexive-thematic-analysis-canvas', textless: true, ...base, meta };
   for (const c of COLLECTIONS) analysis[c] = state[c];
   analysis.docs = state.docs.map(({ text, ...d }) => ({ ...d, textFingerprint: textFingerprint(text) }));
@@ -323,13 +324,13 @@ function setupColumnResize() {
   const saved = Number(lsGet('ta_left_w')) || LEFT_W.def;
   applyLeftWidth(saved);
   document.querySelectorAll('.col-resizer').forEach(h => {
-    h.addEventListener('pointerdown', (e) => {
+    h.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
       e.preventDefault();
       const col = h.parentElement;
       const startX = e.clientX, startW = col.getBoundingClientRect().width;
       h.setPointerCapture(e.pointerId);
       h.classList.add('dragging'); document.body.classList.add('col-resizing');
-      const move = (ev) => applyLeftWidth(startW + ev.clientX - startX);
+      const move = (/** @type {PointerEvent} */ ev) => applyLeftWidth(startW + ev.clientX - startX);
       const up = (ev) => {
         h.releasePointerCapture(e.pointerId);
         h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up);
@@ -403,6 +404,7 @@ function trapTab(e) {
 // height (textarea.auto-grow in ta_canvas.css), then scroll. Boxes are measured in batches (read, then write),
 // and hidden ones only once they become visible, so a long write-up does not cost one layout pass per box.
 // growTextarea(el): re-measure a box whose value was set by code (typing is picked up by itself)
+/** @type {(el?: any) => void} */
 let growTextarea = () => {};
 function setupAutoGrowTextareas() {
   const queue = new Set();
@@ -421,7 +423,8 @@ function setupAutoGrowTextareas() {
   const visibility = new IntersectionObserver(entries => entries.forEach(e => { if (e.isIntersecting) schedule(e.target); }));
   const widths = new ResizeObserver(entries => entries.forEach(e => { // only a change of width re-wraps the text
     const w = Math.round(e.contentRect.width);
-    if (e.target._lastW !== w) { e.target._lastW = w; schedule(e.target); }
+    const t = /** @type {any} */ (e.target);
+    if (t._lastW !== w) { t._lastW = w; schedule(t); }
   }));
   const init = (el) => {
     if (el._autoGrow) return;

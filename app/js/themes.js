@@ -27,7 +27,7 @@ function renderThemesView() {
   document.getElementById('themeBoardPane').classList.toggle('hidden', isMap);
   document.getElementById('themeMapPane').classList.toggle('hidden', !isMap);
   document.getElementById('themeStatusFilter').classList.toggle('hidden', isMap);
-  for (const [id, on] of [['viewBoardBtn', !isMap], ['viewMapBtn', isMap]]) {
+  for (const [id, on] of /** @type {[string, boolean][]} */ ([['viewBoardBtn', !isMap], ['viewMapBtn', isMap]])) {
     document.getElementById(id).className = on
       ? 'px-2 py-1 text-[11px] font-bold rounded bg-white text-indigo-700 shadow-sm cursor-pointer flex items-center gap-1'
       : 'px-2 py-1 text-[11px] rounded text-slate-500 hover:text-slate-800 cursor-pointer flex items-center gap-1';

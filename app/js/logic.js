@@ -177,7 +177,7 @@ function backtrack(trace, n, m) {
 
 // Character-level edit script between two texts: [{ eq: true, o, n } | { eq: false, o, n }] (o, n = lengths in old / new)
 function textEditScript(oldText, newText) {
-  const ops = [];
+  const ops = /** @type {any} */ ([]); // an array that may carry .tooDifferent
   const add = (eq, o, n) => {
     if (!o && !n) return;
     const last = ops[ops.length - 1];
@@ -232,7 +232,7 @@ function textEditScript(oldText, newText) {
 // A character diff matches stray letters inside a replaced name ("Mr Tanaka" → "[Senior nurse]" shares a, n …).
 // Two changes separated only by a short or within-word stretch are one change, as a person would read it.
 function mergeNearbyChanges(ops, oldText) {
-  const out = [];
+  const out = /** @type {any} */ ([]);
   let o = 0;
   for (let i = 0; i < ops.length; i++) {
     const op = { ...ops[i] };
