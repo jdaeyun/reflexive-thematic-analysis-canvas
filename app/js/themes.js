@@ -386,7 +386,6 @@ async function deleteTheme(themeId) {
   const t = themeById(themeId);
   if (!t) return;
   const subs = state.themes.filter(x => x.parentId === themeId);
-  if (!confirm(tr('theme.confirmDelete', { theme: t.name, n: subs.length }))) return;
   pushUndo(['undo.deleteTheme', { theme: t.name }], ['themes', 'codes', 'meta']);
   const changed = state.codes.filter(c => c.themeIds.includes(themeId));
   const ops = [
@@ -400,6 +399,7 @@ async function deleteTheme(themeId) {
   const [entry] = await saveChange(ops, { category: 'themes', ak: t.parentId ? 'log.subDeleted' : 'log.themeDeleted', ap: { theme: t.name }, dk: 'log.d.returned', dp: { n: changed.length }, snapshot: takeSnapshot(ops) });
   commitUndo();
   renderThemesView();
+  undoToast(tr('toast.themeDeleted', { theme: t.name }));
   promptNote({ title: tr('prompt.deleted', { theme: clip(t.name, 40) }), logEntry: entry });
 }
 

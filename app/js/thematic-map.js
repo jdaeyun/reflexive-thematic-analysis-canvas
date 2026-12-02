@@ -275,7 +275,7 @@ function setupMapEvents() {
   document.getElementById('mapLinkBtn').onclick = () => { mapUi.linkMode = !mapUi.linkMode; mapUi.linkFrom = null; renderThemeMap(); };
   document.getElementById('mapSvgBtn').onclick = downloadMapSvg;
   document.getElementById('mapResetBtn').onclick = async () => {
-    if (!confirm(tr('map.confirmReset'))) return;
+    if (!await askConfirm(tr('map.confirmReset'))) return;
     const changed = state.themes.filter(t => Number.isFinite(t.mapX) || Number.isFinite(t.mapY));
     await saveChange(putOps('themes', changed.map(({ mapX, mapY, ...t }) => t))); // layout: no entry
     renderThemeMap();

@@ -479,7 +479,7 @@ function downloadExtractsCsv() {
 }
 
 async function downloadDocx() {
-  if (typeof docx === 'undefined') { alert(tr('err.docxLib')); return; }
+  if (typeof docx === 'undefined') { await showNotice(tr('err.docxLib')); return; }
   const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, BorderStyle, PageOrientation, HeadingLevel } = docx;
   const opts = exportOptions();
   const thick = { style: BorderStyle.SINGLE, size: 12, color: '0F172A' };

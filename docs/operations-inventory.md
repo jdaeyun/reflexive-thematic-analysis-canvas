@@ -58,7 +58,7 @@ Every flag is an exception allowed on purpose (`ALLOWED` in the script; `--rules
 | 437 | `clearParticipantInSelection` |  | saveChange(ptags) |  |  |  | `no-log` |
 | 456 | `detectSpeakers` |  | saveChange(ptags) | participants · `log.speakersDetected` | undo.detectSpeakers | ensureParticipant |  |
 | 482 | `deleteActiveDocument` |  | saveChange(segments, ptags, docs) | import · `log.docRemoved` | undo.removeDoc |  |  |
-| 605 | `openCodeEditor` | `document.getElementById('codeEditSave').onclick` | saveChange(codes) | codebook · `log.codeRenamed`<br>codebook · `log.codeDesc` | via mergeCodes | mergeCodes |  |
+| 606 | `openCodeEditor` | `document.getElementById('codeEditSave').onclick` | saveChange(codes) | codebook · `log.codeRenamed`<br>codebook · `log.codeDesc` | via mergeCodes | mergeCodes |  |
 | 634 | `mergeCodes` |  | saveChange(segments, codes) | codebook · `log.merged` | undo.merge |  |  |
 | 651 | `deleteCode` |  | saveChange(segments, codes) | codebook · `log.codeDeleted` | undo.deleteCode |  |  |
 | 699 | `renderSegmentPanel` | `el.querySelector('#segKey').onclick` | saveChange(segments) | coding · `key ? 'log.keySet' : 'log.keyUnset'` |  |  |  |

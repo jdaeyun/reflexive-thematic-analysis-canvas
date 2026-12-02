@@ -279,7 +279,7 @@ function buildQdpx() {
 async function downloadQdpx() {
   if (!state.docs.length) { showToast(tr('refi.nothing')); return; }
   // For moving coded data to other software, not the analysis itself; it also contains every document in full
-  if (!confirm(tr('refi.exportConfirm'))) return;
+  if (!await askConfirm(tr('refi.exportConfirm'))) return;
   flushAllPendingSaves();
   downloadBlob(buildQdpx(), `${safeFileStem()}.qdpx`);
   await recordLog({ category: 'system', ak: 'log.refiExported' });
@@ -329,7 +329,7 @@ async function importQdpx(file) {
   const sets = kids(kid(project, 'Sets'), 'Set');
   const pname = project.getAttribute('name') || file.name;
   const origin = project.getAttribute('origin') || '?';
-  if (!confirm(tr('refi.confirm', { name: pname, origin, d: sources.length, c: allCodes.length, p: cases.length, other: otherSources }))) return false;
+  if (!await askConfirm(tr('refi.confirm', { name: pname, origin, d: sources.length, c: allCodes.length, p: cases.length, other: otherSources }))) return false;
 
   // The import is built inside `state` (it looks up what it has already added as it goes) and stored in one transaction
   // at the end; if that fails, `state` goes back to what it was (ARCHITECTURE.md §6)

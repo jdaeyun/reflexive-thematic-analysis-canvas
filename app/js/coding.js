@@ -104,7 +104,7 @@ function openParticipantEditor(pid) {
   modal.classList.remove('hidden');
   document.getElementById('parEditSave').onclick = async () => {
     const label = document.getElementById('parEditLabel').value.trim() || p.label;
-    if (label !== p.label && state.participants.some(x => x.label === label)) { alert(tr('par.exists', { label })); return; }
+    if (label !== p.label && state.participants.some(x => x.label === label)) { await showNotice(tr('par.exists', { label })); return; }
     const attrs = {};
     for (const line of document.getElementById('parEditAttrs').value.split('\n')) {
       const m = line.match(/^\s*([^:：]+?)\s*[:：]\s*(.*)$/);
@@ -119,7 +119,6 @@ function openParticipantEditor(pid) {
     renderAll();
   };
   document.getElementById('parEditDelete').onclick = async () => {
-    if (!confirm(tr('par.confirmDelete', { label: p.label }))) return;
     pushUndo(['undo.deleteParticipant', { label: p.label }], ['participants', 'ptags', 'docs']);
     await saveChange([
       ...delOps('ptags', state.ptags.filter(t => t.participantId === pid).map(t => t.id)),
@@ -129,6 +128,7 @@ function openParticipantEditor(pid) {
     commitUndo();
     modal.classList.add('hidden');
     renderAll();
+    undoToast(tr('toast.parDeleted', { label: p.label }));
   };
 }
 
@@ -462,9 +462,9 @@ async function detectSpeakers() {
     const m = doc.text.slice(b.s, b.e).match(re);
     if (m) { const k = m[1]; if (!found.has(k)) found.set(k, []); found.get(k).push(i); }
   });
-  if (!found.size) { alert(tr('spk.none')); return; }
+  if (!found.size) { await showNotice(tr('spk.none')); return; }
   const list = [...found.entries()].map(([k, v]) => `• ${k} — ${tr('spk.lines', { n: v.length })}`).join('\n');
-  if (!confirm(tr('spk.confirm', { doc: doc.name, list }))) return;
+  if (!await askConfirm(tr('spk.confirm', { doc: doc.name, list }))) return;
   pushUndo(['undo.detectSpeakers', { doc: doc.name }], ['ptags', 'participants']);
   const lineIdx = new Set([...found.values()].flat());
   const keep = state.ptags.filter(t => t.docId !== doc.id || !doc.blocks.some((b, i) => lineIdx.has(i) && t.s < b.e && t.e > b.s));
@@ -483,7 +483,8 @@ async function deleteActiveDocument() {
   const doc = docById(state.activeDocId);
   if (!doc) return;
   const n = state.segments.filter(s => s.docId === doc.id).length;
-  if (!confirm(tr('doc.confirmRemove', { doc: doc.name, n }))) return;
+  // a document asks first although Undo can bring it back: Undo lasts only until the page is closed
+  if (!await askConfirm(tr('doc.confirmRemove', { doc: doc.name, n }), { ok: tr('ask.delete'), danger: true })) return;
   pushUndo(['undo.removeDoc', { doc: doc.name }], ['docs', 'segments', 'ptags', 'themes']);
   const segIds = state.segments.filter(s => s.docId === doc.id).map(s => s.id);
   const ptIds = state.ptags.filter(t => t.docId === doc.id).map(t => t.id);
@@ -606,9 +607,9 @@ function openCodeEditor(codeId) {
     const name = document.getElementById('codeEditName').value.replace(/\s+/g, ' ').trim();
     const desc = document.getElementById('codeEditDesc').value.trim();
     const color = document.getElementById('codeEditColor').value;
-    if (!name) { alert(tr('codeEdit.needName')); return; }
+    if (!name) { await showNotice(tr('codeEdit.needName')); return; }
     if (name.toLowerCase() !== c.name.toLowerCase() && state.codes.some(x => x.id !== c.id && x.name.toLowerCase() === name.toLowerCase())) {
-      alert(tr('codeEdit.exists', { name })); return;
+      await showNotice(tr('codeEdit.exists', { name })); return;
     }
     const reason = document.getElementById('codeEditReason').value.trim();
     const target = merge.value;
@@ -624,10 +625,9 @@ function openCodeEditor(codeId) {
   splitBtn.disabled = segmentsForCode(c.id).length < 1;
   splitBtn.onclick = () => { modal.classList.add('hidden'); openSplitModal(c.id); };
   document.getElementById('codeEditDelete').onclick = async () => {
-    const n = segmentsForCode(c.id).length;
-    if (!confirm(tr('codeEdit.confirmDelete', { code: c.name, n }))) return;
     modal.classList.add('hidden');
     await deleteCode(c.id, document.getElementById('codeEditReason').value.trim());
+    undoToast(tr('toast.codeDeleted', { code: c.name }));
   };
 }
 
@@ -996,8 +996,8 @@ function openSplitModal(codeId) {
   update();
   okBtn.onclick = async () => {
     const name = nameInp.value.replace(/\s+/g, ' ').trim();
-    if (!name) { alert(tr('split.needName')); nameInp.focus(); return; }
-    if (name.toLowerCase() === c.name.toLowerCase()) { alert(tr('split.sameName')); nameInp.focus(); return; }
+    if (!name) { await showNotice(tr('split.needName')); nameInp.focus(); return; }
+    if (name.toLowerCase() === c.name.toLowerCase()) { await showNotice(tr('split.sameName')); nameInp.focus(); return; }
     const ids = [...list.querySelectorAll('.split-chk:checked')].map(x => x.value);
     if (!ids.length) return;
     modal.classList.add('hidden');

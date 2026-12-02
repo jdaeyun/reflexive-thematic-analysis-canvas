@@ -11,13 +11,34 @@ let browser;
 before(async () => { browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}); });
 after(async () => { await browser?.close(); });
 
+// The app asks with its own dialog (askConfirm / showNotice, core.js). In the tests it is answered as soon as it opens:
+// OK unless window.__askAnswer is false; every message shown is kept in window.__asked.
+function autoAnswer() {
+  window.__asked = [];
+  window.__askAnswer = true;
+  document.addEventListener('DOMContentLoaded', () => {
+    const m = document.getElementById('askModal');
+    new MutationObserver(() => {
+      if (m.classList.contains('hidden')) return;
+      window.__asked.push(document.getElementById('askMessage').textContent);
+      if (window.__askAnswer !== null) setTimeout(() => document.getElementById(window.__askAnswer ? 'askOk' : 'askCancel').click(), 0);
+    }).observe(m, { attributes: true, attributeFilter: ['class'] });
+  });
+}
+async function newContext() {
+  const context = await browser.newContext();
+  await context.addInitScript(autoAnswer);
+  return context;
+}
+const askedOf = page => page.evaluate(() => window.__asked);
+
 // A fresh browser context per test = an empty IndexedDB
 async function openApp() {
-  const context = await browser.newContext();
+  const context = await newContext();
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  page.on('dialog', d => d.accept());
+  page.on('dialog', d => { errors.push(`browser dialog: ${d.message()}`); d.accept(); }); // the app never uses them
   await page.goto(APP_URL);
   await page.waitForFunction(() => window.taReady === true);
   await page.evaluate(() => document.querySelectorAll('.ta-modal').forEach(m => m.classList.add('hidden')));
@@ -26,6 +47,7 @@ async function openApp() {
     const problems = await page.evaluate(() => checkInvariants(state)).catch(() => []);
     await context.close();
     assert.deepEqual(problems, [], 'project rules after the test');
+    assert.deepEqual(errors.filter(e => e.startsWith('browser dialog')), [], 'the app uses its own dialogs');
   };
   return { page, errors, close };
 }
@@ -260,13 +282,11 @@ test('REFI-QDA export and import round-trip the coded extracts', async () => {
 
 test('Escape closes only the top dialog and asks before discarding typed text', async () => {
   const { page, close } = await openApp();
-  const asked = [];
-  page.removeAllListeners('dialog');
-  page.on('dialog', d => { asked.push(d.message()); d.dismiss(); });
-  await page.evaluate(() => openProjectModal());
+  await page.evaluate(() => { window.__askAnswer = false; openProjectModal(); });
   await page.fill('#projName', 'typed');
   await page.keyboard.press('Escape');
-  assert.equal(asked.length, 1);
+  await page.waitForTimeout(100);
+  assert.equal((await askedOf(page)).length, 1);
   assert.equal(await page.isVisible('#projectModal'), true);
   await close();
 });
@@ -362,7 +382,7 @@ test('a familiarisation note stays with its document when another document is op
 // ---- Start-up and safety ----
 
 test('the app starts when browser storage (localStorage) is blocked', async () => {
-  const context = await browser.newContext();
+  const context = await newContext();
   await context.addInitScript(() => {
     Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } });
   });
@@ -376,10 +396,9 @@ test('the app starts when browser storage (localStorage) is blocked', async () =
 });
 
 test('a second tab with the same project shows a warning in both tabs, and it clears when one closes', async () => {
-  const context = await browser.newContext();
+  const context = await newContext();
   const open = async () => {
     const p = await context.newPage();
-    p.on('dialog', d => d.accept());
     await p.goto(APP_URL);
     await p.waitForFunction(() => window.taReady === true);
     return p;
@@ -568,9 +587,6 @@ test('theme review uses questions: no checkboxes, no counting thresholds', async
 
 test('a restore that fails while writing leaves the current project unchanged, in memory and in the browser', async () => {
   const { page, close } = await openApp();
-  const alerts = [];
-  page.removeAllListeners('dialog');
-  page.on('dialog', d => { if (d.type() === 'alert') alerts.push(d.message()); d.accept(); });
   await seed(page);
   const r = await page.evaluate(async () => {
     const before = { codes: state.codes.map(c => c.name).sort(), segs: state.segments.length };
@@ -597,6 +613,7 @@ test('a restore that fails while writing leaves the current project unchanged, i
   assert.deepEqual(r.stored.codes, r.before.codes);
   assert.equal(r.stored.segs, r.before.segs);
   assert.deepEqual(r.stored.docs, ['d.txt']);
+  const alerts = (await askedOf(page)).filter(m => /could not be written/.test(m));
   assert.equal(alerts.length, 1);
   assert.match(alerts[0], /simulated quota error/);
   await close();
@@ -777,9 +794,6 @@ test('a backup without texts also reconnects to the original .txt file, whatever
 
 test('REFI-QDA export asks first and writes extracts left out of a theme into a note on its set', async () => {
   const { page, close } = await openApp();
-  const asked = [];
-  page.removeAllListeners('dialog');
-  page.on('dialog', d => { asked.push(d.message()); d.accept(); });
   const ids = await seed(page);
   const r = await page.evaluate(async ({ a }) => {
     await createTheme('Feeling alone');
@@ -802,6 +816,7 @@ test('REFI-QDA export asks first and writes extracts left out of a theme into a 
     const notes = [...xml.getElementsByTagName('Note')].filter(n => noteGuids.includes(n.getAttribute('guid'))).map(n => n.textContent);
     return { order, notes };
   }, ids);
+  const asked = await askedOf(page);
   assert.equal(asked.length, 1);
   assert.match(asked[0], /moving the coded data|移す/);
   assert.deepEqual(r.order, ['MemberCode', 'MemberNote']); // Description? MemberCode* MemberSource* MemberNote* (schema order)
@@ -982,9 +997,8 @@ test('a range outside the document is not coded', async () => {
 });
 
 test('at start-up, links to records that are gone are repaired and the repair is logged', async () => {
-  const context = await browser.newContext();
+  const context = await newContext();
   const page = await context.newPage();
-  page.on('dialog', d => d.accept());
   await page.goto(APP_URL);
   await page.waitForFunction(() => window.taReady === true);
   await page.evaluate(async () => {
@@ -1042,5 +1056,38 @@ test('a status change records the structure as it is after the change', async ()
     return e?.snapshot?.themes.find(t => t.id === themeId)?.status;
   }, { themeId, a: ids.a });
   assert.equal(status, 'defined');
+  await close();
+});
+
+test('the app asks with its own dialog: Esc or Cancel is no, OK is yes; a deletion that Undo reverses does not ask', async () => {
+  const { page, close } = await openApp();
+  const ids = await seed(page);
+  const r = await page.evaluate(async ({ a }) => {
+    // answered by hand here
+    window.__askAnswer = null;
+    const m = document.getElementById('askModal');
+    const p1 = askConfirm('first?');
+    await new Promise(r => setTimeout(r, 20));
+    const open1 = !m.classList.contains('hidden');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    const a1 = await p1;
+    const p2 = askConfirm('second?');
+    await new Promise(r => setTimeout(r, 20));
+    document.getElementById('askOk').click();
+    const a2 = await p2;
+    // deleting a code: no question, a toast with Undo, which brings it back
+    const asked = window.__asked.length;
+    await deleteCode(a);
+    undoToast('gone');
+    const btn = [...document.querySelectorAll('#toastHost .toast-action')].pop();
+    btn.click();
+    await new Promise(r => setTimeout(r, 200));
+    return { open1, a1, a2, askedOnDelete: window.__asked.length - asked, back: !!state.codes.find(c => c.id === a) };
+  }, ids);
+  assert.equal(r.open1, true);
+  assert.equal(r.a1, false);
+  assert.equal(r.a2, true);
+  assert.equal(r.askedOnDelete, 0);
+  assert.equal(r.back, true);
   await close();
 });

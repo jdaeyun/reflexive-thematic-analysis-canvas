@@ -104,7 +104,6 @@ function renderAuditView() {
   });
   list.querySelectorAll('.log-note').forEach(b => b.onclick = () => openJournal({ linkedLogId: b.dataset.log, type: 'decision' }));
   list.querySelectorAll('.log-del').forEach(b => b.onclick = async () => {
-    if (!confirm(tr('audit.confirmDelete'))) return;
     const gone = state.logs.find(l => l.id === b.dataset.log);
     pushUndo(['undo.deleteJournal', {}], ['logs']);
     // The note itself is gone, but not silently: the record keeps that a note of this type and date was removed
@@ -114,6 +113,7 @@ function renderAuditView() {
     commitUndo({ keep: kept.map(e => e.id) });
     updateAuditBadge();
     renderAuditView();
+    undoToast(tr('toast.journalDeleted'));
   });
 }
 

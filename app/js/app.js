@@ -160,7 +160,7 @@ function stripLogQuotes(l) {
   return out;
 }
 async function backupWithoutTexts() {
-  if (!confirm(tr('backupSplit.confirm'))) return;
+  if (!await askConfirm(tr('backupSplit.confirm'))) return;
   flushAllPendingSaves();
   const meta = { ...state.meta, lastBackupAt: Date.now() };
   const stamp = new Date().toISOString().slice(0, 10);
@@ -238,7 +238,7 @@ function reconnectTexts(data) {
       if (unmatched) showToast(tr('reconnect.noMatch', { n: unmatched }), 'error');
     };
     okBtn.onclick = () => finish(fill());
-    partBtn.onclick = () => { if (confirm(tr('reconnect.partialConfirm', { n: docs.length - found.size }))) finish(fill()); };
+    partBtn.onclick = async () => { if (await askConfirm(tr('reconnect.partialConfirm', { n: docs.length - found.size }))) finish(fill()); };
     // Closing the dialog (Cancel, Esc) cancels the restore
     const observer = new MutationObserver(() => { if (modal.classList.contains('hidden')) finish(null); });
     render();
@@ -249,10 +249,10 @@ function reconnectTexts(data) {
 
 async function restoreProject(file) {
   let data;
-  try { data = JSON.parse(await file.text()); } catch (e) { alert(tr('restore.invalidJson')); return; }
+  try { data = JSON.parse(await file.text()); } catch (e) { await showNotice(tr('restore.invalidJson')); return; }
   // 'thematic-analysis-canvas': backups made before the app was renamed (v0.1 beta)
-  if (!['reflexive-thematic-analysis-canvas', 'thematic-analysis-canvas'].includes(data.app)) { alert(tr('restore.notBackup')); return; }
-  if (!confirm(tr('restore.confirm', { name: data.meta?.name || file.name }))) return;
+  if (!['reflexive-thematic-analysis-canvas', 'thematic-analysis-canvas'].includes(data.app)) { await showNotice(tr('restore.notBackup')); return; }
+  if (!await askConfirm(tr('restore.confirm', { name: data.meta?.name || file.name }))) return;
   if (data.textless) {
     data = await reconnectTexts(data);
     if (!data) return;
@@ -276,7 +276,7 @@ async function restoreProject(file) {
     for (const c of COLLECTIONS) state[c] = before[c];
     state.meta = before.meta;
     renderAll();
-    alert(tr('restore.failed', { error: e?.message || String(e) }));
+    await showNotice(tr('restore.failed', { error: e?.message || String(e) }));
     return;
   }
   updateAuditBadge();
@@ -288,15 +288,15 @@ async function restoreProject(file) {
   showToast(tr('toast.restored'), 'success');
 }
 async function resetProject() {
-  if (!confirm(tr('reset.confirm1'))) return;
-  if (!confirm(tr('reset.confirm2'))) return;
+  if (!await askConfirm(tr('reset.confirm1'), { danger: true })) return;
+  if (!await askConfirm(tr('reset.confirm2'), { ok: tr('ask.delete'), danger: true })) return;
   flushAllPendingSaves();
   const meta = defaultMeta();
   try {
     await dbReplaceProject({}, meta);
   } catch (e) {
     console.error('reset', e);
-    alert(tr('reset.failed', { error: e?.message || String(e) }));
+    await showNotice(tr('reset.failed', { error: e?.message || String(e) }));
     return;
   }
   for (const c of COLLECTIONS) state[c] = [];
@@ -547,9 +547,10 @@ function setupShellEvents() {
     if (e.key === 'Escape') {
       // Only the topmost dialog closes; one with unsaved edits asks first
       const open = [...document.querySelectorAll('.ta-modal:not(.hidden)')];
+      if (open.some(m => m.id === 'askModal')) { document.getElementById('askModal').classList.add('hidden'); return; }
       if (open.length) {
         const top = open[open.length - 1];
-        if (top.dataset.dirty === '1' && !confirm(tr('modal.discardConfirm'))) return;
+        if (top.dataset.dirty === '1') { askConfirm(tr('modal.discardConfirm')).then(ok => { if (ok) top.classList.add('hidden'); }); return; }
         top.classList.add('hidden');
         return;
       }
@@ -583,7 +584,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     await loadAll();
   } catch (e) {
     console.error(e);
-    alert(tr('err.storage'));
+    await showNotice(tr('err.storage'));
   }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   state.activeDocId = state.docs[0]?.id || null;
