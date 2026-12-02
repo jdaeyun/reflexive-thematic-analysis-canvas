@@ -16,6 +16,25 @@
 * **No counting as a shortcut.** Following reflexive TA, prevalence counts are hidden unless you ask for them, there is no inter-coder agreement, and codes are an analytic record rather than a codebook.
 * **English and Japanese (日本語).** The interface follows your browser language automatically, or choose it in Settings. Write-up tables can be exported in either language.
 
+**Design principles**
+
+* **For researchers who have studied reflexive TA.** The app follows Braun and Clarke's reflexive thematic analysis and nothing else. It does not teach the method.
+* **It takes the clerical load off.** Keeping every extract tied to its place in the text and to its speaker, recording what changed and why, carrying coding over to a corrected transcript and laying out the tables are done for you.
+* **It does not think for you.** Everything it does by itself is an extension of what you would otherwise do by hand. Its structure (codes, candidate themes, statuses, the map) is named and can be changed or undone; how it shaped your analysis is something to reflect on.
+
+**What it does not do**
+
+* Suggest codes or themes: no AI or machine learning reads your data. Search finds the words you type, nothing more.
+* Decide what a theme is, what it means or when it is finished. A theme's status is your record, not a step to complete.
+* Use frequency to decide what matters: prevalence counts are hidden unless you ask for them, and themes are never ranked.
+* Compute agreement between coders, or merge two analysts' projects.
+* Offer a codebook, template or framework mode.
+* Write the analysis for you: the narrative editor asks questions, and the exports restate what you wrote.
+* Judge whether a report meets the RTARG: the mapping shows where each item is addressed, not whether that is enough.
+* Pseudonymise your data (a missed name can be corrected later, but the app does not look for names).
+* Transcribe audio, or read audio, video, images or PDF.
+* Send your data anywhere: projects stay in your browser.
+
 > 🌐 **Website, 101 (practising the app with sample data) and guide (English / 日本語):** https://jdaeyun.github.io/reflexive-thematic-analysis-canvas/ — you can also open the app there without downloading anything.
 
 > 📌 **Status:** beta. Feedback from qualitative researchers is very welcome in [Issues](https://github.com/jdaeyun/reflexive-thematic-analysis-canvas/issues). Keep a JSON backup of real projects.
@@ -93,7 +112,8 @@ On import, every file is turned into fixed plain text, one block per line or ans
 ## 🏗️ Architecture
 
 * Single page, classic `<script>` files in a shared global scope (works from `file://`), no build step to run it.
-* `app/js/prefs.js` (per-browser preferences) → `i18n.js` → `core.js` (state, IndexedDB, audit log, undo) → `importers.js` → `coding.js` (tab 1) → `themes.js` + `thematic-map.js` (tab 2) → `audit.js` + `journal.js` (tab 3, journal drawer) → `export.js` (tab 4) → `refi-qda.js` (.qdpx exchange) → `app.js` (startup).
+* How the code is organised, and the refactoring plan: [`ARCHITECTURE.md`](ARCHITECTURE.md).
+* `app/js/prefs.js` (per-browser preferences) → `messages-en.js` / `messages-ja.js` → `i18n.js` → `core.js` (state, IndexedDB, audit log, undo) → `importers.js` → `coding.js` (tab 1) → `themes.js` + `thematic-map.js` (tab 2) → `audit.js` + `journal.js` (tab 3, journal drawer) → `export.js` (tab 4) → `refi-qda.js` (.qdpx exchange) → `app.js` (startup).
 * Browser tests: `npm test` (Playwright, see `tests/`). Releases: edit `app/version.js` and merge to main; a workflow syncs the version text and publishes the release with the offline ZIP.
 * Bundled libraries in `app/vendor/` (no CDN): Tailwind CSS 3.4.17 (prebuilt), Phosphor Icons 2.1.1, docx 8.5.0, mammoth.js 1.13.0, Papa Parse 5.7.0. See [`app/vendor/THIRD_PARTY_NOTICES.md`](app/vendor/THIRD_PARTY_NOTICES.md).
 * To update libraries or Tailwind classes: `npm install`, then `npm run build`.

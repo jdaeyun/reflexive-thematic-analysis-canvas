@@ -8,7 +8,8 @@
     "build": "npm run vendor && npm run css",
     "serve": "http-server . -p 8080 -c-1",
     "test": "node --test tests/*.test.cjs",
-    "sync-version": "node tools/sync-version.mjs"
+    "sync-version": "node tools/sync-version.mjs",
+    "inventory": "node tools/dev/list-operations.mjs"
   },
   "devDependencies": {
     "@phosphor-icons/web": "2.1.1",
@@ -16,7 +17,8 @@
     "http-server": "14.1.1",
     "mammoth": "1.13.0",
     "papaparse": "5.7.0",
+    "playwright": "1.56.1",
     "tailwindcss": "3.4.17",
-    "playwright": "1.56.1"
+    "typescript": "6.0.3"
   }
 }

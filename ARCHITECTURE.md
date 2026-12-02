@@ -1,0 +1,414 @@
+# Architecture of Reflexive Thematic Analysis Canvas
+
+A map of how the app is built: what each file owns, what the data looks like, how a change travels from a click to
+IndexedDB and the analysis record, where the code does not yet follow the rules it is moving towards, and the plan for
+getting there. For the short form of the rules see `CLAUDE.md`; §12 here states each rule in full. For the list of every
+place that writes, logs or records an Undo step see [`docs/operations-inventory.md`](docs/operations-inventory.md),
+generated from the code by `npm run inventory`.
+
+Modelled on the ARCHITECTURE.md of Meta-Ethnography Canvas (ME), from which this app was derived. Where ME has settled a
+convention (one save path, pure operations, `data-action`, integrity checks, a project format), the plan in §9 ports it
+rather than inventing a second one. Written for v0.10.0; numbers come from `npm run inventory`.
+
+---
+
+## 1. The app in one paragraph
+
+A single page (`ta_canvas.html`) with four tabs: **1 Familiarise & Code** (documents, speakers, coding, full-text search,
+extract details), **2 Themes** (code pool, theme board with review and definition, thematic map), **3 Record & Journal**
+(the analysis record and the reflexive journal) and **4 Writing up** (analytic narrative first, then supporting tables;
+copy, Markdown, CSV, .docx, REFI-QDA). A journal drawer (Ctrl/⌘+J) opens over any tab. Project setup, CSV columns, code
+editing, splitting a code, participants, structure snapshots, reconnecting texts and replacing a document with a corrected
+version are dialogs. Everything runs in the browser: IndexedDB is the only storage, there is no server and no build step,
+and it works from `file://`.
+
+## 2. Layers
+
+Today:
+
+```
+ ┌────────────────────────────────────────────────────────────────────────────────────────────┐
+ │ ta_canvas.html   markup of the 4 tabs, the journal drawer and the dialogs                   │
+ └────────────────────────────────────────────────────────────────────────────────────────────┘
+ ┌──────────── feature files: each draws its views AND changes data in its handlers ───────────┐
+ │ coding.js  revise.js  themes.js  thematic-map.js  audit.js  journal.js  export.js (reads)   │
+ │ importers.js  refi-qda.js  app.js                                                            │
+ │   render…()  builds HTML from `state` and attaches onclick / onchange handlers inside it    │
+ │   handler    changes `state`, re-renders, then dbPut… and recordLog() (two transactions)     │
+ └───────────────▲────────────────────────────────────────────────────────────────────────────┘
+                 │ uses
+ ┌───────────────┴──────────────────────────────┐  ┌──────────────────────────────────────────┐
+ │ core.js                                       │  │ prefs.js · messages-en.js · messages-ja.js│
+ │ `state`, IndexedDB (dbPut / dbPutMany /       │  │ i18n.js: lsGet/lsSet, tr(), applyI18n()   │
+ │ dbDelete… / dbReplaceProject), recordLog,     │  └──────────────────────────────────────────┘
+ │ undo (pushUndo / commitUndo / performUndo),   │
+ │ bindPendingCommit / saveSoon, lookups,        │
+ │ repairReferences, sanitizeProjectData         │
+ └───────────────┬──────────────────────────────┘
+ ┌───────────────┴────────────────────────────────────────────────────────────────────────────┐
+ │ IndexedDB  ReflexiveThematicAnalysisCanvasDB                                                 │
+ │ docs · segments · ptags · codes · themes · participants · logs · meta ('project')            │
+ └────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+Target (§9): logic that can be decided without the page moves to a pure `logic.js` (tested in Node); every change goes
+through one save path (`saveChange(ops, entries)` in a new `changes.js`: the records and their log entries in one
+transaction, `state` follows only once stored); views only draw, and buttons that change data carry `data-action`, run by
+one listener per view.
+
+All files are classic `<script>`s sharing one global scope (so `file://` works). Load order (ta_canvas.html): `version.js`,
+`prefs.js`, `messages-en.js`, `messages-ja.js`, `i18n.js`, `core.js`, `importers.js`, `coding.js`, `revise.js`,
+`themes.js`, `thematic-map.js`, `audit.js`, `journal.js`, `export.js`, `refi-qda.js`, `app.js`. Any file may call any
+function at run time; top-level code only calls files loaded before it.
+
+## 3. Files
+
+| File | Size | Owns | Main entry points |
+|---|---|---|---|
+| `prefs.js` | <1 KB | per-browser display preferences (never throws when storage is blocked) | `lsGet`, `lsSet`, `lsRemove` |
+| `messages-en.js` / `messages-ja.js` | 44 / 55 KB | every interface string, same keys in both (test) | `I18N.en`, `I18N.ja` |
+| `i18n.js` | 3 KB | language choice and lookup | `tr`, `applyI18n`, `setLanguage`, `LANG`, `localeOf` |
+| `core.js` | 35 KB | IndexedDB, `state`, lookups and indexes, the record, undo, text-field commits, repair and sanitising | `initDB`, `dbPut`, `dbPutMany`, `dbDelete(Many)`, `dbReplaceProject`, `recordLog`, `pushUndo` / `commitUndo` / `performUndo`, `bindPendingCommit`, `saveSoon`, `flushAllPendingSaves`, `segmentsForTheme`, `coverage`, `participantsForRange`, `repairReferences`, `sanitizeProjectData`, `textFingerprint` |
+| `importers.js` | 17 KB | reading files into fixed text and blocks | `readPlainText`, `textToDoc`, `importFiles`, `addDocument`, `openCsvImportDialog` (`buildOnly`), `parseDocBinary` |
+| `coding.js` | 61 KB | Tab 1: documents, participants and speaker tags, viewer, selection, code list, extract panel, search, extract ranges, splitting codes, extract filter | `renderViewer`, `applyCodeToRange`, `deleteSegment`, `resizeSegment`, `tagParticipant`, `openCodeEditor`, `openSplitDialog`, `setExtractFilter` |
+| `revise.js` | 19 KB | replacing a document with a corrected version | `textEditScript`, `offsetMapper`, `changedFragments`, `planRevision`, `applyRevision`, `startRevision` |
+| `themes.js` | 27 KB | Tab 2 board: pool, theme cards, status / review / definition, leaving extracts out | `renderThemesView`, `renderThemeBoard`, `createTheme`, `addCodeToTheme`, `setAsideExtract`, `putBackExtract`, `deleteTheme`, `moveTheme` |
+| `thematic-map.js` | 15 KB | Tab 2 map: positions, named links, SVG / PNG | `renderThemeMap`, `buildMapSvg`, `openLinkEditor` |
+| `audit.js` | 9 KB | Tab 3: the record and the journal list | `renderAuditView`, `logAction`, `logDetail`, `addJournalEntry` |
+| `journal.js` | 18 KB | the journal drawer, decision prompts, context capture, structure snapshots | `openJournal`, `promptNote`, `takeSnapshot`, `openSnapshot` |
+| `export.js` | 32 KB | Tab 4: narrative editor, table specs, renderers (HTML, Markdown, CSV, .docx) | `getTableSpec`, `renderExportView`, `renderNarrativeEditor`, `downloadDocx` |
+| `refi-qda.js` | 29 KB | REFI-QDA .qdpx export / import (own zip writer / reader) | `buildQdpx`, `downloadQdpx`, `importQdpx`, `zipEntries` |
+| `app.js` | 28 KB | start-up, tabs, project setup, backup / restore / reset, backup without texts, dialogs, other-tab warning | `DOMContentLoaded` (→ `window.taReady`), `switchTab`, `renderAll`, `backupProject`, `backupWithoutTexts`, `restoreProject`, `reconnectTexts`, `resetProject` |
+
+## 4. Data
+
+### 4.1 Stores and records
+
+| Store | Key | One record is | Notes |
+|---|---|---|---|
+| `docs` | `id` | an imported document | `text` fixed at import (only `applyRevision` changes it), `blocks` (lines / answers), `defaultParticipantId`, `note` |
+| `segments` | `id` | a coded extract | `docId`, `s`, `e` (offsets in `doc.text`), `text` (copy of that slice), `codeIds[]`, `memo`, `key` |
+| `ptags` | `id` | a speaker range | `docId`, `s`, `e`, `participantId`; one participant per character |
+| `codes` | `id` | a code | `name`, `description`, `color`, `themeIds[]` |
+| `themes` | `id` | a theme or subtheme | `parentId`, `status`, `definition`, `reviewNote`, `narrative`, `excludedSegIds[]`, `mapX` / `mapY` |
+| `participants` | `id` | a participant or interviewer | `label`, `role`, `attributes` |
+| `logs` | `id` | an entry of the analysis record or the journal | message keys (`ak` / `ap`, `dk` / `dp`), `from`, `to`, `reason`, `ctx`, `snapshot`, `linkedLogId` |
+| `meta` | `'project'` | the project-wide record | setup fields, `storyline`, `conclusions`, `mapLinks[]`, `lastBackupAt` |
+
+### 4.2 How the records point at each other
+
+```
+ docs ◄──── segments.docId ──── segments.codeIds[] ──► codes ──── codes.themeIds[] ──► themes ◄── themes.parentId
+  ▲  ▲          (s, e) are offsets in docs.text                                          │
+  │  └──── ptags.docId ── ptags.participantId ──► participants                           ├── excludedSegIds[] ──► segments
+  └──────── docs.defaultParticipantId ──────────► participants                           │
+ meta.mapLinks[{from, to}] ──► themes                                                     │
+ logs.linkedLogId ──► logs      logs.ctx (doc / extract / theme ids, kept as history)     │
+```
+
+Offsets are the backbone: every extract and speaker range points into the fixed text of its document. Text is NFC from
+import on and never normalised afterwards; `.qdpx` positions are code points (converted at the boundary).
+`repairReferences()` (core.js) removes what points at something gone (after undo, restore, a correction). There is not yet
+a function that checks the project's rules (§9, stage 2: `checkInvariants`).
+
+### 4.3 Derived, not stored
+
+- A theme's extracts: `segmentsForTheme()` (its codes' extracts minus `excludedSegIds`, plus its subthemes').
+- Which participants a theme or code draws on: `coverage()`; prevalence is shown only when asked for.
+- Who said an extract: `participantsForRange()` (speaker ranges, else the document's default participant).
+- Write-up tables: `getTableSpec(id)`; the same spec feeds HTML, Markdown, CSV and Word.
+
+### 4.4 In memory
+
+`state` (core.js) holds the whole project (`docs`, `segments`, `ptags`, `codes`, `themes`, `participants`, `logs`, `meta`)
+plus view state (`activeTab`, `activeDocId`, `pendingSel`, filters, `undoStack` …). Views read `state` directly. Cached
+indexes (`byId`, the speaker-range index of `participantsForRange()`) are checked on use.
+
+### 4.5 Format and compatibility
+
+Backups carry `app: 'reflexive-thematic-analysis-canvas'` and `schema: 1`; older backups from before the rename
+(`thematic-analysis-canvas`) are accepted. Data from outside goes through `sanitizeProjectData()` (safe ids, colours,
+offsets). There is no upgrade step and no fixture yet: stage 4 adds `PROJECT_FORMAT`, `upgradeProjectData()` and a
+compatibility fixture, as in ME.
+
+## 5. Lifecycle
+
+**Start-up** (`DOMContentLoaded`, app.js): apply the language → set up every view's events → `loadAll()` (all stores, meta)
+→ ask for persistent storage → open the last tab → open Project setup if the project is empty → `window.taReady = true`
+(the tests wait for it).
+
+**Drawing.** `switchTab(tab)` flushes pending text (`flushAllPendingSaves`) and calls the tab's render. After a change,
+each handler re-renders the views it knows it changed (`renderViewer`, `renderCodebook`, `renderThemeBoard` …);
+`renderAll()` redraws the open tab. A render that rebuilds editable fields flushes their pending commits first. The
+viewer replaces only the lines whose HTML changed; long lists go through `setHtml()`.
+
+## 6. How a change is stored today
+
+The common pattern in the feature files:
+
+```js
+pushUndo(['undo.deleteTheme', { theme: t.name }], ['themes', 'codes', 'meta']);   // before a destructive change
+state.themes = state.themes.filter(x => x.id !== t.id);                            // 1. memory first
+commitUndo();                                                                       //    (undo diff taken now)
+renderThemesView();                                                                 // 2. redraw
+await dbDelete('themes', t.id);                                                     // 3. write (transaction A)
+await recordLog({ category: 'themes', ak: 'log.themeDeleted', ap: { theme: t.name } }); // 4. entry (transaction B)
+```
+
+- **Two transactions.** Records and their log entry are written separately; a refused second write leaves a change without
+  its entry (or an entry without its change). The inventory flags this `split-write` (36 units).
+- **Memory first.** `state` changes before the write; if the browser refuses the write, memory and IndexedDB differ until
+  reload. Flagged `mutate-first` (39 units).
+- **Whole-project writes are already atomic.** Restore, Reset and a correction (`applyRevision`) build the new project in
+  memory and write it with `dbReplaceProject()` (one transaction over every store), putting memory back if it fails.
+- **Text fields** commit through `bindPendingCommit(el, commitFn)`: the commit (save + entry) also runs on tab switch,
+  re-render, undo, backup and page hide. Long texts write drafts while typing with `saveSoon(key, fn)`.
+
+### Undo
+
+`pushUndo(label, collections)` takes a snapshot of the named collections; `commitUndo()` turns it into a per-item diff once
+the change is in `state`. `performUndo()` puts back only the items the change touched and is still as it left them, merges
+arrays of ids, keeps later work, then `repairReferences()`. A correction for a missed pseudonym clears the stack.
+
+## 7. The analysis record
+
+Entries are written by `recordLog({ category, ak, ap, dk, dp, from, to, reason, ctx, snapshot, linkedLogId })`. Text is
+stored as message keys so the record shows in the chosen language. `category` groups entries in Tab 3 (`coding` = single
+coding actions, hidden from the default view and Appendix A). The journal is the same store (`category: 'journal'`); a
+deleted journal entry leaves `log.journalDeleted`. Log keys that quote data are listed in `QUOTING_LOGS` (stripped from a
+backup without texts, corrected for a missed pseudonym).
+
+## 8. Operations inventory
+
+`docs/operations-inventory.md` is generated by `npm run inventory` (tools/dev/list-operations.mjs; `-- --check` reports
+whether it is out of date). It parses `app/js/*.js` with the TypeScript parser and lists every **unit** (the innermost event
+handler, or else the named function) that writes (`dbPut`, `dbPutMany`, `dbDelete`, `dbDeleteMany`, `dbReplaceProject`,
+`saveMeta`), logs (`recordLog`) or records an Undo step (`pushUndo`). Columns: line, the named function it is in, the
+trigger, what it writes, its log entries (category · key), its Undo label, the units it calls, and flags:
+
+| Flag | Meaning | v0.10.0 |
+|---|---|---|
+| `split-write` | records and their entry in separate transactions | 36 |
+| `mutate-first` | `state` (or the record it writes) changed before the write | 39 |
+| `no-log` | project data written with no entry here or in what it calls | 6 |
+| `no-key` | an entry without a message key | 0 |
+
+The six `no-log` units are intended or minor: a participant created during import or tagging (`ensureParticipant`), clearing
+speakers from a selection, the ★ key-extract toggle and an extract's memo (coding-level, like single coding actions), theme
+order (↑ ↓) and map positions (layout). Stage 3 decides each explicitly (log it, or list it as allowed with its reason).
+
+## 9. Refactoring plan
+
+Four stages, each a pull request that keeps every test passing and can be released on its own.
+
+| Stage | What | Behaviour |
+|---|---|---|
+| 1 | This document, the operations inventory, `CLAUDE.md` as the short form; messages split into `messages-en.js` / `messages-ja.js`; design principles and "what it does not do" on the site | unchanged |
+| 2 | `logic.js`: pure functions moved out of the views (text diff and offset mapping from revise.js, theme membership and coverage, the undo diff / merge, sanitising, `textToDoc`, `textFingerprint`), plus `checkInvariants(project)`: offsets inside the text, extract text equal to its slice, no overlapping speaker ranges, every id pointing at something that exists, `excludedSegIds` only on the theme's own extracts. Node unit tests and scenario tests (chains of steps with `checkInvariants` after each); the app runs the check at start-up and before a backup | unchanged (adds checks) |
+| 3 | One save path: `saveChange(ops, entries)` (changes.js) writes copies and their entries in one transaction, then applies them to `state`; operations `op…()` in logic.js return `{ ops, entries }`; `npm test` runs the inventory in rules mode (no `split-write`, no `mutate-first`, direct writes only where listed with a reason) | same for the user; a refused write changes nothing |
+| 4 | Views only draw: `data-action` and one listener per view (coding panel, theme board, map, record, write-up); browser dialogs (`alert` / `confirm` / `prompt`, 33 calls today) replaced by the app's own dialogs (`askChoice`, `askReason`, `showNotice`; a deletion that Undo can reverse does not ask first); `PROJECT_FORMAT` with `upgradeProjectData()` and a compatibility fixture; type check (`tsc` over JSDoc); tests in Chromium, Firefox and WebKit in CI | small visible changes (dialogs) |
+
+## 10. Tests and what they guard
+
+| Command | What it checks |
+|---|---|
+| `npm test` | browser tests (tests/app.test.cjs, Playwright + Chromium over file://): undo, restore (including a failed one), exports, text commits without blur, other tabs, dialogs, header widths, wording (small q), version text, message keys in both languages, theme membership, backups without texts, corrected versions (real .docx pairs in samples/revision), REFI-QDA |
+| `npm run inventory -- --check` | the inventory is up to date (not part of `npm test` yet: any edit moves its line numbers) |
+
+Stage 2 adds Node unit and scenario tests for logic.js; stage 3 adds the rules mode of the inventory to `npm test`; stage 4
+adds the type check and the other browsers.
+
+## 11. Known gaps (v0.10.0)
+
+- `split-write` 36, `mutate-first` 39 (§6, §8): fixed by stage 3.
+- Render functions attach handlers to the HTML they build (re-attached at every render): stage 4.
+- 33 browser dialogs (`alert` / `confirm` / `prompt`) in app.js, coding.js, importers.js, revise.js and others: stage 4.
+- No project-rules check beyond `repairReferences()`: stage 2.
+- No format upgrade path or compatibility fixture: stage 4.
+
+## 12. Working rules in full
+
+The rules for changing the code, with their reasons. `CLAUDE.md` holds the short form of each and points here; when the two
+seem to differ, this section is the full statement and `CLAUDE.md` should be corrected to match it.
+
+### 12.1 Data model (IndexedDB `ReflexiveThematicAnalysisCanvasDB`)
+
+Renamed from Thematic Analysis Canvas in the v0.1 beta: Restore still accepts backups whose `app` is
+`thematic-analysis-canvas`. The old IndexedDB (`ThematicAnalysisCanvasDB`) is not migrated.
+
+- `docs`: `{ id, name, kind, encoding, text, blocks: [{ s, e, label }], defaultParticipantId, note }`.
+  `text` is fixed at import: everything else points at character offsets in it. The only way it changes is
+  `applyRevision()` (revise.js, "Replace with a corrected version"): it aligns old and new text (exact diff, lines then
+  characters, `mergeNearbyChanges`), moves extracts and speaker tags with `offsetMapper()`, removes extracts whose text
+  was deleted, records the reason (`log.docRevised`), and writes everything with `dbReplaceProject()`. Reason
+  "pseudonym": the old wording is scrubbed from `QUOTING_LOGS` / journal context (and the researcher's own texts if
+  chosen), never logged, and undo is cleared. Never edit `text` any other way.
+- `segments` (coded extracts): `{ docId, s, e, text, codeIds[], memo, key }`. Segments may overlap.
+  One segment per exact range; applying another code to the same range adds to `codeIds`.
+- `ptags` (speaker layer): `{ docId, s, e, participantId }`. One participant per character: tagging cuts
+  overlapping ranges. Untagged text falls back to `doc.defaultParticipantId`.
+- `participants`: `{ label, role: 'participant'|'interviewer', attributes }`. Interviewers are excluded from
+  counts (`countedParticipants()`, `coverage()`).
+- `codes`: `{ name, description, color, themeIds[] }` (a code may sit in several themes).
+- `themes`: `{ name, parentId, status: candidate|reviewed|defined|discarded, definition, reviewNote, order, narrative, excludedSegIds[] }`
+  (`checkedExtracts` / `checkedDataset` may exist in older data; no longer shown or used).
+  `excludedSegIds` = extracts the researcher left out of this theme although they carry its codes (a theme is not a box of
+  codes): `segmentsForTheme()` / `themeOwnSegmentIds()` apply it, so every list, count and export follows. Not representable in .qdpx.
+  `narrative` = the phase 6 analytic write-up for the theme; `mapX`/`mapY` = position on the thematic map (layout only).
+- `meta` (project setup): `{ name, question, approach: 'reflexive', theory, orientInductive, orientLatent, orientNote, dataPrep,
+  storyline (overview), conclusions (general discussion), mapLinks: [{ id, from, to, label }], lastBackupAt }`.
+- `logs`: the analysis record (formerly "audit trail"; internal names keep `audit`) and the journal `{ ts, category, action, detail, from, to, by, reason?, ctx?, snapshot?, linkedLogId? }`.
+  `reason` = optional "why" for a decision; `ctx` = what was on screen (doc / extract / quote / theme);
+  `snapshot` = theme tree + code names and counts (no extract text), taken on journal notes and theme status
+  changes / deletes; `linkedLogId` = a note written about another entry.
+- localStorage holds display preferences only (`ta_*` keys: tab, language, left width, marker style, counts toggle,
+  theme view, researcher initials), always through `lsGet / lsSet / lsRemove`. Project data never goes there.
+
+### 12.2 Rules
+
+#### Code
+
+- Classic `<script>` files sharing one global scope (not ES modules, so `file://` works). Keep the load order
+  in `ta_canvas.html` (version → prefs → messages-en → messages-ja → i18n → core → importers → coding → revise → themes → thematic-map → audit → journal → export → refi-qda → app).
+  Top-level code may only call functions from earlier files; anything else runs inside handlers or DOMContentLoaded.
+- Never call `localStorage` directly: use `lsGet / lsSet / lsRemove` (prefs.js). Reading it throws when storage is
+  blocked, and the app must still start (test "starts when localStorage is blocked").
+- Log every interpretive change with `recordLog({ category, ak, ap, dk, dp, from, to })`. Single coding
+  actions use category `coding` (omitted from the appendix by default).
+- Text fields: a field that writes an audit entry, or whose text the user expects to be kept (memos, notes,
+  definitions, narratives), uses `bindPendingCommit(el, commitFn)`, not a bare `onchange`. The commit then also runs on
+  tab switch, re-render, undo, backup and when the page is hidden, so a saved text never lacks its log entry and text
+  typed just before closing the tab is not lost. `commitFn` updates `state` before its first `await` and does nothing
+  when the value did not change. Long texts also write while typing with `saveSoon(key, fn)`.
+  A render function that rebuilds editable fields calls `flushAllPendingSaves()` first (see `renderThemeBoard`,
+  `renderNarrativeEditor`, `renderSegmentPanel`, `openDocument`). A commit that belongs to one item captures that
+  item (e.g. `docNote.dataset.doc`), never "whatever is active now".
+- Before destructive changes call `pushUndo(label, [collections])`, and `commitUndo()` as soon as the change is in `state`
+  (before awaiting any writes). Undo keeps only the items that change touched and puts back just those, merging with
+  later edits, then `repairReferences()` drops dangling ids — so work done after the change is never rolled back.
+  `'meta'` can be listed as a collection (compared field by field, e.g. `mapLinks`).
+- Large projects (a survey with thousands of answers and respondents) must stay fast: no scan of all segments / ptags
+  per line, code or participant inside a render. `byId` and `participantsForRange()` use cached indexes (checked on
+  use, ptag index dropped at the next microtask); the viewer sorts items into lines once and replaces only lines whose
+  HTML changed; long lists and selects are written with `setHtml()` (skips unchanged markup — every write to such an
+  element must go through it); `.ta-block` has `content-visibility: auto`.
+- Imported text is Unicode NFC (`textToDoc`, CSV) — never normalise afterwards (offsets); `.qdpx` text is kept as is.
+- Restore and Reset replace the whole project with `dbReplaceProject()` (one IndexedDB transaction over every store):
+  if writing fails, nothing changes in the browser and the project in memory is put back (test "a restore that fails").
+- Backup without document texts (gear menu, `backupWithoutTexts()`): `…_analysis.json` (`textless: true`; docs carry
+  `textFingerprint` instead of `text`; segment texts and the quotes in `QUOTING_LOGS` / journal context are emptied) +
+  `…_texts.json`. Restore asks for the texts file or the original .txt/.docx/.doc (`reconnectTexts()`, matched by
+  `textFingerprint()`); unmatched documents are left out only after the user confirms. Add a log key that quotes data to `QUOTING_LOGS`.
+- Deleting a journal entry removes its text but records `log.journalDeleted` (type and date only), which cannot be deleted.
+- Update `state` and re-render first, then persist (`await dbPut…`). A render that lands after the user has
+  started a new text selection would wipe it.
+- Escape every user value interpolated into HTML with `escapeHtml()`. Data from outside (Restore) goes through
+  `sanitizeProjectData()` first: ids must match `SAFE_ID`, colours `HEX_COLOR`; meta is built from `defaultMeta()`.
+- Exports are built from `getTableSpec(id)`; change the spec, not the renderers separately.
+- The extract filter (`state.extractFilter`, `filterSegments()`) only narrows what is read: never apply it to counts,
+  the theme structure or exports.
+- `.qdpx` export must keep validating against the REFI-QDA Project 1.0 schema (element order matters: in a Set,
+  Description? MemberCode* MemberSource* MemberNote*). It is for moving coded data, not the analysis: it asks first (full
+  texts inside), themes are sets of codes, and extracts left out of a theme go into a MemberNote. Import always
+  adds to the current project, behind one `pushUndo`.
+- Write class names in full (no string concatenation such as `'bg-' + color`) so the Tailwind scanner can see them.
+
+#### Interface
+
+- Every UI string goes through `tr(key, params)` with the message in BOTH `I18N.en` (app/js/messages-en.js) and `I18N.ja` (app/js/messages-ja.js);
+  static HTML uses data-i18n / data-i18n-html / data-i18n-ph / data-i18n-title. Do not name a local variable `tr`.
+  Audit log entries store message keys (`ak`/`ap`, `dk`/`dp`, `ft: 'status'`) and are rendered with logAction() /
+  logDetail() / logFromTo() in the chosen language; user-written text stays as typed. Undo labels are
+  `[key, params]`. Write-up tables take their own language (`optTableLang`, default = interface language).
+- Layout: every tab is [left column `.left-col` (shared, resizable width `--left-w`, saved as `ta_left_w`)]
+  [centre column: phase strip on top, content in `.center-col` (centred, one max width)] [+ right column in tab 1].
+  Keep new tabs and views to this shape so switching tabs does not move the page.
+- The app must fit laptop widths: no overflow or overlap in the header from 1024 px up, in English and Japanese
+  (test "header fits laptop widths"). Long labels shorten below `xl` / `2xl` and keep the full text in `title`;
+  toolbars wrap (`flex-wrap`, `gap-*`).
+- Dialogs are `.ta-modal`: they get role="dialog", focus moves in when one opens and back when it closes, Tab stays
+  inside, Esc closes only the top one and asks before discarding typed text. Icon-only buttons are named from `title`.
+- Textareas grow with their text up to 60% of the window (`textarea.auto-grow`); after setting a value by code, call
+  `growTextarea(el)`.
+- The same project open in two tabs is warned about in both (`#multiTabBanner`, BroadcastChannel); nothing is blocked.
+- Journal drawer: docked beside the workspace on wide screens; at ≤1100px it overlays and closes on an outside
+  click (light dismiss). In tab 1 below 1700px it covers the right column instead of pushing the page (the
+  viewer would be squeezed); `#viewerScroll` is a size container that compacts `.ta-block` when it is narrow.
+  Closing never discards the draft (dot on the Journal button + edge handle).
+- Coding highlights follow `markerStyle()` (MARKER_STYLES in core.js; gear menu, `ta_marker_style`): never hard-code
+  highlight opacities in renderers.
+- A section of a theme card the user opened or closed by hand stays that way across re-renders (`themeDetailsState`).
+- A theme card starts from its central organising concept (`themeConceptHtml`: the definition, or a question); its codes
+  are labelled as what informs the theme.
+
+#### Stance (reflexive TA)
+
+- Reflexive notes are never required: no blocking dialogs asking for a note. Use `promptNote()` (small,
+  self-dismissing) after significant decisions only, never after single coding actions.
+- Prevalence counts are hidden by default (`state.showCounts`, counts toggle) and left out of exports unless `optCounts`;
+  the code list is a record, not a codebook (`optCodeList`, off by default); phase 6 is the analytic narrative first,
+  tables second; the participant table summarises the group unless `optParticipantRows` (RTARG: no line-by-line
+  demographics); every count in a table follows `optCounts`. Illustrative extracts are only the key extracts the
+  researcher marked (★), never filled in automatically. Statuses are not a sequence (no phase numbers on them; moving
+  back is normal; the phase strip and theme-card sections name the phases without numbers, so the screen does not read as
+  a sequence of steps). No numerical rules of thumb (how many themes / subthemes, name length) and no tick-box review:
+  ask questions instead. Hints are gentle and never block (no `alert` gates). Do not add features that treat frequency,
+  agreement or a fixed codebook as markers of quality.
+- Wording (Big Q, reflexive TA), in UI text (both languages), logs, exports, samples, the site (including rtarg.html) and the README.
+  Read new text for these before committing; the test "no small-q wording" blocks some of them, but most need judgement:
+
+  | Avoid | Write instead |
+  |---|---|
+  | themes emerged / were found / identified / discovered; 浮かび上がった・見つかった・発見・テーマを抽出 | generated, developed, constructed (by the researcher); 生成した・作り上げた・展開した |
+  | saturation; 飽和 | information power, richness of the data, the researcher's rationale |
+  | inter-coder agreement / reliability, kappa, consensus coding; 一致率・信頼性・合意 | discussion, critical friend, reflexive conversation; 話し合い・批判的な友人 |
+  | accurate / correct / valid coding, verify, validate (an interpretation); 正確・妥当・検証 | interpretation grounded in the data, coherent, well-evidenced; データに根ざした解釈 |
+  | bias (subjectivity as something to remove); バイアス・偏り | subjectivity as a resource, positionality; 主観は分析の資源・ポジショナリティ |
+  | codebook (for the code list) | code list (analytic record); コード一覧（分析を終えた時点） |
+  | frequency / "most participants" as evidence of importance | meaning and significance for the question; counts only on request |
+  | member checking, triangulation (as validation) | member reflections, critical friends |
+  | Results / Findings (write-up heading) | Analysis; 分析 |
+  | audit trail (a confirmability / verification notion); 監査証跡 | analysis record; 分析の記録 (tab: Record & Journal / 分析の記録・ジャーナル) |
+  | extract filter as a way to compare groups | reading accounts in their context (it never shows or tests group differences) |
+
+  Legitimate uses stay: saying what the app does NOT do and why (scope notes, FAQ, the project-setup note), the RTARG
+  mapping quoting the guidelines, "validates against the REFI-QDA schema", "store it like raw data" (data protection),
+  見出し (headings), 出現頻度 where counts are discussed as optional.
+- Japanese wording: コーディング (not コード化), フェーズ for phases, ステータス for a theme's status.
+
+### 12.3 Tests
+
+`npm test` runs the browser tests (tests/app.test.cjs, Playwright + Chromium over file://). First time: `npm install`,
+then `npx playwright install chromium`; with a Chromium already on the machine, `CHROMIUM_PATH=/path/to/chromium npm test`.
+Tests wait for `window.taReady` (start-up finished) before touching the page. Add a test when fixing a bug or
+changing behaviour; run the whole suite more than once when a test depends on timing. Also try both http
+(`npm run serve`, http://localhost:8080/ta_canvas.html) and double-clicking ta_canvas.html (file://) after changes.
+
+### 12.4 Building app/vendor (only when libraries or Tailwind classes change)
+
+Node.js LTS required. `npm install`, then `npm run build` (= `npm run vendor`: copy libraries + licences into
+app/vendor and write THIRD_PARTY_NOTICES.md; `npm run css`: Tailwind CLI scans ta_canvas.html + app/js/**/*.js).
+Re-run `npm run css` after using a Tailwind class that appears nowhere else. `npm run serve` serves http://localhost:8080.
+
+### 12.5 Website (site/)
+
+`.github/workflows/pages.yml` publishes site/ together with the app (ta_canvas.html, app/, samples/) and one practice-data
+zip per language on every push to main; pages link to the app as `../ta_canvas.html`. When a change is visible in the
+UI or changes how something works, update BOTH languages of the 101 and the guide, and re-run
+`node tools/site-screenshots.cjs` if screenshots are affected. UI labels quoted on the site must match `I18N` exactly
+(`<span class="ui">`). The site never presents the app as a way to learn reflexive TA or as suited to someone who has not
+studied it: the 101 / 入門 is practice with the app ("not an introduction to the method"), and pages point to Braun &
+Clarke's papers and book (`index.html#read`) for the method. The Japanese pages call the tutorial 入門 (never "101", which few Japanese readers know);
+the file name stays 101.html. Every page has the same nav and footer: Home / 101 (入門) / Guide / RTARG. The app's gear menu links to `{ja,en}/guide.html` (TA_SITE_URL in app.js).
+Version text on the site sits in elements marked `data-ta="version"` / `data-ta="year"`, written by tools/sync-version.mjs:
+mark new occurrences the same way instead of typing a version number.
+
+### 12.6 Releases
+
+Edit ONLY `app/version.js` (version, released) and push to main (usually by merging a pull request). The
+`Sync version and publish release` workflow (.github/workflows/sync-version.yml) then (1) runs `tools/sync-version.mjs`, which
+copies the version into CITATION.cff, README.md and the site, and commits it; (2) creates the GitHub release tagged exactly
+`v` + version (a hyphen, e.g. `1.0.0-beta.1`, makes it a pre-release; notes are generated from the merged pull requests);
+(3) starts `offline-zip.yml`, which checks that the versions agree and attaches `reflexive-thematic-analysis-canvas-offline.zip`
+(app + samples + README) to the release. Nothing happens if that release already exists, so bump the version only when
+you want a release: one version per group of merged pull requests, not one per merge (patch = fixes, minor = new features).
