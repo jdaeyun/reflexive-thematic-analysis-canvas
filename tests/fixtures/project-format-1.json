@@ -1,0 +1,603 @@
+{
+ "app": "reflexive-thematic-analysis-canvas",
+ "schema": 1,
+ "appVersion": "0.10.0",
+ "exportedAt": "2026-12-02T15:21:40.757Z",
+ "exportedBy": "",
+ "meta": {
+  "id": "project",
+  "name": "Fixture project",
+  "question": "How do people describe joining a peer support group?",
+  "approach": "reflexive",
+  "createdAt": 1796224900479,
+  "orientInductive": "mostly",
+  "orientLatent": "both",
+  "mapLinks": [
+   {
+    "id": "lnk_fixture1",
+    "from": "thm_mx69xfn8vzujw5",
+    "to": "thm_mx69xfndqde78g",
+    "label": "tension"
+   }
+  ],
+  "lastBackupAt": 1796224900757
+ },
+ "docs": [
+  {
+   "id": "doc_mx69xfkf569ss0",
+   "name": "interview_01.txt",
+   "kind": "txt",
+   "encoding": "UTF-8",
+   "text": "Interviewer: How did it start?\nP1: I felt alone at first. Nobody around me knew.\nP1: Later the group helped me, slowly.\nInterviewer: And now?\nP2: 今はみんなと話せる。\nP2: Still, some days are hard 😔.",
+   "blocks": [
+    {
+     "s": 0,
+     "e": 30,
+     "label": ""
+    },
+    {
+     "s": 31,
+     "e": 80,
+     "label": ""
+    },
+    {
+     "s": 81,
+     "e": 119,
+     "label": ""
+    },
+    {
+     "s": 120,
+     "e": 141,
+     "label": ""
+    },
+    {
+     "s": 142,
+     "e": 156,
+     "label": ""
+    },
+    {
+     "s": 157,
+     "e": 190,
+     "label": ""
+    }
+   ],
+   "defaultParticipantId": null,
+   "note": "",
+   "createdAt": 1796224900623
+  }
+ ],
+ "segments": [
+  {
+   "id": "seg_mx69xfma4dq4w2",
+   "docId": "doc_mx69xfkf569ss0",
+   "s": 35,
+   "e": 57,
+   "text": "I felt alone at first.",
+   "codeIds": [
+    "code_mx69xflzmh38f7"
+   ],
+   "memo": "",
+   "key": false,
+   "createdBy": "",
+   "createdAt": 1796224900690
+  },
+  {
+   "id": "seg_mx69xfmd6fecp1",
+   "docId": "doc_mx69xfkf569ss0",
+   "s": 58,
+   "e": 80,
+   "text": "Nobody around me knew.",
+   "codeIds": [
+    "code_mx69xflzmh38f7"
+   ],
+   "memo": "",
+   "key": false,
+   "createdBy": "",
+   "createdAt": 1796224900693
+  },
+  {
+   "id": "seg_mx69xfmig8e6d0",
+   "docId": "doc_mx69xfkf569ss0",
+   "s": 85,
+   "e": 119,
+   "text": "Later the group helped me, slowly.",
+   "codeIds": [
+    "code_mx69xfm7n0lzsj"
+   ],
+   "memo": "",
+   "key": true,
+   "createdBy": "",
+   "createdAt": 1796224900698
+  },
+  {
+   "id": "seg_mx69xfmrnhz2if",
+   "docId": "doc_mx69xfkf569ss0",
+   "s": 146,
+   "e": 156,
+   "text": "今はみんなと話せる。",
+   "codeIds": [
+    "code_mx69xfm7n0lzsj"
+   ],
+   "memo": "",
+   "key": false,
+   "createdBy": "",
+   "createdAt": 1796224900707
+  },
+  {
+   "id": "seg_mx69xfmw66suel",
+   "docId": "doc_mx69xfkf569ss0",
+   "s": 161,
+   "e": 190,
+   "text": "Still, some days are hard 😔.",
+   "codeIds": [
+    "code_mx69xfm8qncjp5"
+   ],
+   "memo": "",
+   "key": false,
+   "createdBy": "",
+   "createdAt": 1796224900712
+  }
+ ],
+ "ptags": [
+  {
+   "id": "pt_mx69xflsukwk7l",
+   "docId": "doc_mx69xfkf569ss0",
+   "s": 0,
+   "e": 30,
+   "participantId": "par_mx69xflhskocvu"
+  },
+  {
+   "id": "pt_mx69xflsvixk47",
+   "docId": "doc_mx69xfkf569ss0",
+   "s": 120,
+   "e": 141,
+   "participantId": "par_mx69xflhskocvu"
+  },
+  {
+   "id": "pt_mx69xfltenv52i",
+   "docId": "doc_mx69xfkf569ss0",
+   "s": 31,
+   "e": 80,
+   "participantId": "par_mx69xfls33zpmr"
+  },
+  {
+   "id": "pt_mx69xflt07dkxw",
+   "docId": "doc_mx69xfkf569ss0",
+   "s": 81,
+   "e": 119,
+   "participantId": "par_mx69xfls33zpmr"
+  },
+  {
+   "id": "pt_mx69xfluz3cwpi",
+   "docId": "doc_mx69xfkf569ss0",
+   "s": 142,
+   "e": 156,
+   "participantId": "par_mx69xflt7yokv0"
+  },
+  {
+   "id": "pt_mx69xfluqk61lo",
+   "docId": "doc_mx69xfkf569ss0",
+   "s": 157,
+   "e": 190,
+   "participantId": "par_mx69xflt7yokv0"
+  }
+ ],
+ "codes": [
+  {
+   "id": "code_mx69xflzmh38f7",
+   "name": "Feeling alone",
+   "description": "",
+   "color": "#f59e0b",
+   "themeIds": [
+    "thm_mx69xfnhcxpll6"
+   ],
+   "createdAt": 1796224900679,
+   "order": 0
+  },
+  {
+   "id": "code_mx69xfm7n0lzsj",
+   "name": "Group as turning point",
+   "description": "",
+   "color": "#10b981",
+   "themeIds": [
+    "thm_mx69xfn8vzujw5"
+   ],
+   "createdAt": 1796224900687,
+   "order": 1
+  },
+  {
+   "id": "code_mx69xfm8qncjp5",
+   "name": "Ongoing struggle",
+   "description": "",
+   "color": "#3b82f6",
+   "themeIds": [
+    "thm_mx69xfndqde78g"
+   ],
+   "createdAt": 1796224900688,
+   "order": 2
+  }
+ ],
+ "themes": [
+  {
+   "id": "thm_mx69xfn8vzujw5",
+   "name": "From isolation to belonging",
+   "parentId": null,
+   "status": "defined",
+   "definition": "Isolation recedes as people come to be seen by others.",
+   "reviewNote": "",
+   "order": 0,
+   "createdAt": 1796224900724,
+   "narrative": "People described the group as the place where being alone ended."
+  },
+  {
+   "id": "thm_mx69xfndqde78g",
+   "name": "Belonging is not a cure",
+   "parentId": null,
+   "status": "candidate",
+   "definition": "",
+   "reviewNote": "",
+   "order": 1,
+   "createdAt": 1796224900729
+  },
+  {
+   "id": "thm_mx69xfnhcxpll6",
+   "name": "Being unseen",
+   "parentId": "thm_mx69xfn8vzujw5",
+   "status": "candidate",
+   "definition": "",
+   "reviewNote": "",
+   "order": 0,
+   "createdAt": 1796224900733,
+   "excludedSegIds": [
+    "seg_mx69xfmd6fecp1"
+   ]
+  }
+ ],
+ "participants": [
+  {
+   "id": "par_mx69xflhskocvu",
+   "label": "Interviewer",
+   "role": "interviewer",
+   "attributes": {},
+   "color": "#0f766e",
+   "createdAt": 1796224900661
+  },
+  {
+   "id": "par_mx69xfls33zpmr",
+   "label": "P1",
+   "role": "participant",
+   "attributes": {},
+   "color": "#7c3aed",
+   "createdAt": 1796224900672
+  },
+  {
+   "id": "par_mx69xflt7yokv0",
+   "label": "P2",
+   "role": "participant",
+   "attributes": {},
+   "color": "#b45309",
+   "createdAt": 1796224900673
+  }
+ ],
+ "logs": [
+  {
+   "id": "log_mx69xfkgfkdstw",
+   "ts": 1796224900624,
+   "category": "import",
+   "action": "Imported document “interview_01.txt”",
+   "detail": "TXT · UTF-8 · 190 characters · 6 blocks",
+   "from": "",
+   "to": "",
+   "by": "",
+   "ak": "log.imported",
+   "ap": {
+    "doc": "interview_01.txt"
+   },
+   "dk": "log.d.imported",
+   "dp": {
+    "kind": "TXT",
+    "enc": "UTF-8",
+    "chars": 190,
+    "n": 6
+   }
+  },
+  {
+   "id": "log_mx69xflu5a93fp",
+   "ts": 1796224900674,
+   "category": "participants",
+   "action": "Detected speakers in “interview_01.txt”",
+   "detail": "Interviewer, P1, P2",
+   "from": "",
+   "to": "",
+   "by": "",
+   "ak": "log.speakersDetected",
+   "ap": {
+    "doc": "interview_01.txt"
+   }
+  },
+  {
+   "id": "log_mx69xflz19e5o2",
+   "ts": 1796224900679,
+   "category": "codebook",
+   "action": "Created code “Feeling alone”",
+   "detail": "",
+   "from": "",
+   "to": "",
+   "by": "",
+   "ak": "log.codeCreated",
+   "ap": {
+    "code": "Feeling alone"
+   }
+  },
+  {
+   "id": "log_mx69xfm7fn0i9n",
+   "ts": 1796224900687,
+   "category": "codebook",
+   "action": "Created code “Group as turning point”",
+   "detail": "",
+   "from": "",
+   "to": "",
+   "by": "",
+   "ak": "log.codeCreated",
+   "ap": {
+    "code": "Group as turning point"
+   }
+  },
+  {
+   "id": "log_mx69xfm8s1dint",
+   "ts": 1796224900688,
+   "category": "codebook",
+   "action": "Created code “Ongoing struggle”",
+   "detail": "",
+   "from": "",
+   "to": "",
+   "by": "",
+   "ak": "log.codeCreated",
+   "ap": {
+    "code": "Ongoing struggle"
+   }
+  },
+  {
+   "id": "log_mx69xfmazh62wa",
+   "ts": 1796224900690,
+   "category": "coding",
+   "action": "Coded extract with “Feeling alone”",
+   "detail": "interview_01.txt · “I felt alone at first.”",
+   "from": "",
+   "to": "",
+   "by": "",
+   "ak": "log.coded",
+   "ap": {
+    "code": "Feeling alone"
+   }
+  },
+  {
+   "id": "log_mx69xfmdc38rvd",
+   "ts": 1796224900693,
+   "category": "coding",
+   "action": "Coded extract with “Feeling alone”",
+   "detail": "interview_01.txt · “Nobody around me knew.”",
+   "from": "",
+   "to": "",
+   "by": "",
+   "ak": "log.coded",
+   "ap": {
+    "code": "Feeling alone"
+   }
+  },
+  {
+   "id": "log_mx69xfmifc7cwz",
+   "ts": 1796224900698,
+   "category": "coding",
+   "action": "Coded extract with “Group as turning point”",
+   "detail": "interview_01.txt · “Later the group helped me, slowly.”",
+   "from": "",
+   "to": "",
+   "by": "",
+   "ak": "log.coded",
+   "ap": {
+    "code": "Group as turning point"
+   }
+  },
+  {
+   "id": "log_mx69xfmsg1emfa",
+   "ts": 1796224900708,
+   "category": "coding",
+   "action": "Coded extract with “Group as turning point”",
+   "detail": "interview_01.txt · “今はみんなと話せる。”",
+   "from": "",
+   "to": "",
+   "by": "",
+   "ak": "log.coded",
+   "ap": {
+    "code": "Group as turning point"
+   }
+  },
+  {
+   "id": "log_mx69xfmws6sxo1",
+   "ts": 1796224900712,
+   "category": "coding",
+   "action": "Coded extract with “Ongoing struggle”",
+   "detail": "interview_01.txt · “Still, some days are hard 😔.”",
+   "from": "",
+   "to": "",
+   "by": "",
+   "ak": "log.coded",
+   "ap": {
+    "code": "Ongoing struggle"
+   }
+  },
+  {
+   "id": "log_mx69xfn8lsukry",
+   "ts": 1796224900724,
+   "category": "themes",
+   "action": "Created candidate theme “From isolation to belonging”",
+   "detail": "",
+   "from": "",
+   "to": "",
+   "by": "",
+   "ak": "log.themeCreated",
+   "ap": {
+    "theme": "From isolation to belonging",
+    "parent": ""
+   }
+  },
+  {
+   "id": "log_mx69xfndgd62po",
+   "ts": 1796224900729,
+   "category": "themes",
+   "action": "Created candidate theme “Belonging is not a cure”",
+   "detail": "",
+   "from": "",
+   "to": "",
+   "by": "",
+   "ak": "log.themeCreated",
+   "ap": {
+    "theme": "Belonging is not a cure",
+    "parent": ""
+   }
+  },
+  {
+   "id": "log_mx69xfnhgcllm0",
+   "ts": 1796224900733,
+   "category": "themes",
+   "action": "Created subtheme “Being unseen” under “From isolation to belonging”",
+   "detail": "",
+   "from": "",
+   "to": "",
+   "by": "",
+   "ak": "log.subCreated",
+   "ap": {
+    "theme": "Being unseen",
+    "parent": "From isolation to belonging"
+   }
+  },
+  {
+   "id": "log_mx69xfnlwf67pk",
+   "ts": 1796224900737,
+   "category": "themes",
+   "action": "Added code “Feeling alone” to “Being unseen”",
+   "detail": "",
+   "from": "",
+   "to": "",
+   "by": "",
+   "ak": "log.codeAddedToTheme",
+   "ap": {
+    "code": "Feeling alone",
+    "from": "",
+    "theme": "Being unseen"
+   }
+  },
+  {
+   "id": "log_mx69xfnoidx1le",
+   "ts": 1796224900740,
+   "category": "themes",
+   "action": "Added code “Group as turning point” to “From isolation to belonging”",
+   "detail": "",
+   "from": "",
+   "to": "",
+   "by": "",
+   "ak": "log.codeAddedToTheme",
+   "ap": {
+    "code": "Group as turning point",
+    "from": "",
+    "theme": "From isolation to belonging"
+   }
+  },
+  {
+   "id": "log_mx69xfnrirwsbh",
+   "ts": 1796224900743,
+   "category": "themes",
+   "action": "Added code “Ongoing struggle” to “Belonging is not a cure”",
+   "detail": "",
+   "from": "",
+   "to": "",
+   "by": "",
+   "ak": "log.codeAddedToTheme",
+   "ap": {
+    "code": "Ongoing struggle",
+    "from": "",
+    "theme": "Belonging is not a cure"
+   }
+  },
+  {
+   "id": "log_mx69xfnv9jpl5r",
+   "ts": 1796224900747,
+   "category": "themes",
+   "action": "Left an extract out of “Being unseen”",
+   "detail": "“Nobody around me knew.”",
+   "from": "",
+   "to": "",
+   "by": "",
+   "ak": "log.extractSetAside",
+   "ap": {
+    "theme": "Being unseen"
+   }
+  },
+  {
+   "id": "log_mx69xfo4uus9yu",
+   "ts": 1796224900756,
+   "category": "journal",
+   "action": "Reflexive memo",
+   "detail": "Reading the second interview against the first.",
+   "from": "",
+   "to": "",
+   "by": "",
+   "ak": "jt.memo",
+   "ap": {},
+   "snapshot": {
+    "themes": [
+     {
+      "id": "thm_mx69xfn8vzujw5",
+      "name": "From isolation to belonging",
+      "parentId": null,
+      "status": "defined",
+      "definition": "Isolation recedes as people come to be seen by others.",
+      "codes": [
+       {
+        "id": "code_mx69xfm7n0lzsj",
+        "name": "Group as turning point",
+        "n": 2
+       }
+      ]
+     },
+     {
+      "id": "thm_mx69xfnhcxpll6",
+      "name": "Being unseen",
+      "parentId": "thm_mx69xfn8vzujw5",
+      "status": "candidate",
+      "definition": "",
+      "codes": [
+       {
+        "id": "code_mx69xflzmh38f7",
+        "name": "Feeling alone",
+        "n": 2
+       }
+      ]
+     },
+     {
+      "id": "thm_mx69xfndqde78g",
+      "name": "Belonging is not a cure",
+      "parentId": null,
+      "status": "candidate",
+      "definition": "",
+      "codes": [
+       {
+        "id": "code_mx69xfm8qncjp5",
+        "name": "Ongoing struggle",
+        "n": 1
+       }
+      ]
+     }
+    ],
+    "unassigned": [],
+    "counts": {
+     "docs": 1,
+     "segments": 5,
+     "codes": 3,
+     "themes": 3
+    }
+   }
+  }
+ ]
+}

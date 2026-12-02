@@ -18,7 +18,7 @@ function initDB() {
   taDbPromise = new Promise((resolve, reject) => {
     const req = indexedDB.open(TA_DB_NAME, TA_DB_VERSION);
     req.onupgradeneeded = (e) => {
-      const db = e.target.result;
+      const db = req.result;
       for (const s of TA_STORES) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: 'id' });
     };
     req.onsuccess = () => resolve(req.result);
@@ -205,16 +205,85 @@ function hexAlpha(hex, alpha) {
 function fmtTime(ts, lang = LANG) {
   return new Date(ts).toLocaleString(localeOf(lang), { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
-function showToast(msg, kind = 'info') {
+// action: { label, run } adds a button (e.g. Undo after a deletion that does not ask first); such a toast stays longer
+function showToast(msg, kind = 'info', { action = null } = {}) {
   const host = document.getElementById('toastHost');
   if (!host) return;
   const el = document.createElement('div');
   const cls = kind === 'error' ? 'bg-rose-600' : kind === 'success' ? 'bg-emerald-600' : 'bg-slate-800';
-  el.className = `${cls} text-white text-xs font-medium px-3 py-2 rounded-md shadow-lg max-w-sm`;
-  el.textContent = msg;
+  el.className = `${cls} text-white text-xs font-medium px-3 py-2 rounded-md shadow-lg max-w-sm flex items-center gap-3`;
+  const text = document.createElement('span');
+  text.textContent = msg;
+  el.appendChild(text);
+  if (action) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'toast-action shrink-0 font-bold underline cursor-pointer';
+    b.textContent = action.label;
+    b.onclick = () => { el.remove(); action.run(); };
+    el.appendChild(b);
+  }
   host.appendChild(el);
-  setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; }, 2600);
-  setTimeout(() => el.remove(), 3000);
+  const ms = action ? 8000 : 2600;
+  setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; }, ms);
+  setTimeout(() => el.remove(), ms + 400);
+}
+
+// Views only draw: an element that does something carries data-action="name", and one listener per view root (set up
+// once, in the view's setup…Events) calls actions[name](el, id, event); id = idOf(el), e.g. the theme card it is in.
+// Buttons act on click, fields (select / input) on change. Text fields keep bindPendingCommit; drag and drop stays bound.
+/** @param {Element|null} root @param {Record<string, (el: any, id: any, e: Event) => any>} actions @param {(el: any) => any} [idOf] */
+function delegateActions(root, actions, idOf = (el) => null) {
+  if (!root) return;
+  for (const type of ['click', 'change']) {
+    root.addEventListener(type, (e) => {
+      const el = e.target.closest('[data-action]');
+      if (!el || !root.contains(el) || el.disabled) return;
+      const fn = actions[el.dataset.action];
+      if (!fn || (type === 'change') !== /^(SELECT|INPUT|TEXTAREA)$/.test(el.tagName)) return;
+      Promise.resolve(fn(el, idOf(el), e)).catch(err => { console.error(err); showToast(String(err?.message || err), 'error'); });
+    });
+  }
+}
+
+// After a deletion that Undo can reverse: it does not ask first, it says what went and offers Undo
+function undoToast(msg) {
+  showToast(msg, 'info', { action: { label: tr('common.undo'), run: () => performUndo() } });
+}
+
+// The app's own dialogs, in place of the browser's alert() / confirm() (which block the page, cannot be translated
+// or styled, and some browsers let the user switch them off). One shared .ta-modal (#askModal): focus moves in and back,
+// Esc or Cancel = no. A question asked while another is open waits for it.
+let askQueue = Promise.resolve();
+function openAsk({ title, message, ok, cancel, danger }) {
+  const run = () => new Promise((resolve) => {
+    const m = document.getElementById('askModal');
+    if (!m) { resolve(cancel ? false : true); return; }
+    document.getElementById('askTitle').textContent = title;
+    document.getElementById('askMessage').textContent = message;
+    const okBtn = document.getElementById('askOk'), cancelBtn = document.getElementById('askCancel');
+    okBtn.textContent = ok;
+    okBtn.className = `px-3 py-1.5 text-xs font-bold rounded-md text-white cursor-pointer ${danger ? 'bg-rose-600 hover:bg-rose-700' : 'bg-indigo-600 hover:bg-indigo-700'}`;
+    cancelBtn.classList.toggle('hidden', !cancel);
+    let answer = false;
+    const obs = new MutationObserver(() => { if (m.classList.contains('hidden')) { obs.disconnect(); resolve(answer); } });
+    okBtn.onclick = () => { answer = true; m.classList.add('hidden'); };
+    cancelBtn.onclick = () => m.classList.add('hidden');
+    m.classList.remove('hidden');
+    obs.observe(m, { attributes: true, attributeFilter: ['class'] });
+    setTimeout(() => (cancel && danger ? cancelBtn : okBtn).focus(), 0);
+  });
+  const p = askQueue.then(run);
+  askQueue = p.catch(() => {});
+  return p;
+}
+// Resolves true (OK) or false (Cancel, Esc). danger: the OK button is red and Cancel has the focus.
+function askConfirm(message, { title = tr('ask.title'), ok = tr('common.ok'), danger = false } = {}) {
+  return openAsk({ title, message, ok, cancel: true, danger });
+}
+// A message with one button; resolves when it is closed.
+function showNotice(message, { kind = 'info', title = kind === 'error' ? tr('notice.errorTitle') : tr('notice.title') } = {}) {
+  return openAsk({ title, message, ok: tr('common.ok'), cancel: false, danger: false }).then(() => {});
 }
 function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
@@ -361,6 +430,7 @@ function extractFilterLabel(f = state.extractFilter) {
 // entries in ONE transaction and only then brings `state` up to date (applyOps, logic.js): a write the browser refuses
 // changes nothing — not the database, not memory, not the record. Build the changed records as copies ({ ...t, name }),
 // never change `state` first (exceptions: text fields while typing, and drags; ARCHITECTURE.md §6).
+/** @param {EntryInput} entry */
 function logEntry({ category, ak, ap = {}, dk = null, dp = {}, action = '', detail = '', from = '', to = '', ft = null, reason = '', ctx = null, snapshot = null, linkedLogId = null }) {
   const entry = { id: uid('log'), ts: Date.now(), category, action: ak ? tr(ak, ap, 'en') : action, detail: dk ? tr(dk, dp, 'en') : detail, from, to, by: state.researcherId || '' };
   if (ak) { entry.ak = ak; entry.ap = ap; }
@@ -372,6 +442,7 @@ function logEntry({ category, ak, ap = {}, dk = null, dp = {}, action = '', deta
   if (linkedLogId) entry.linkedLogId = linkedLogId;
   return entry;
 }
+/** @param {Op[]} ops @param {EntryInput|EntryInput[]} [entries] @returns {Promise<any[]>} the entries as stored */
 async function saveChange(ops, entries = []) {
   const built = [entries].flat().filter(Boolean).map(e => (e.id && e.ts ? e : logEntry(e)));
   const all = [...ops, ...built.map(put => ({ store: 'logs', put }))];
@@ -382,6 +453,7 @@ async function saveChange(ops, entries = []) {
   return built;
 }
 // An entry on its own (a journal note, a note on an entry, an export): saveChange with no records
+/** @param {EntryInput} args */
 async function recordLog(args) {
   return (await saveChange([], [args]))[0];
 }

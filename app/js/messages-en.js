@@ -7,7 +7,8 @@ const I18N = {};
 
 I18N.en = {
   // common
-  'common.save': 'Save', 'common.cancel': 'Cancel', 'common.close': 'Close',
+  'common.save': 'Save', 'common.cancel': 'Cancel', 'common.close': 'Close', 'common.ok': 'OK', 'common.undo': 'Undo',
+  'ask.title': 'Please confirm', 'notice.title': 'Note', 'notice.errorTitle': 'Something went wrong', 'ask.delete': 'Delete',
   'modal.discardConfirm': 'Close this dialog and discard what you typed?',
   'hdr.storageWeb': 'The project is stored only in this browser on this computer. A backup (.json) is the only copy elsewhere.',
   'hdr.storageFile': 'The project is stored only in this browser, and for the file opened from this location: some browsers do not find it again if ta_canvas.html is moved or opened in another browser. A backup (.json) is the only copy elsewhere.',
@@ -42,7 +43,7 @@ I18N.en = {
   'par.empty': 'Add participants, or use “Detect speakers” on a transcript. CSV imports create them from the ID column.',
   'par.dragHint': 'Drag onto a line, or select text and press Tag', 'par.interviewer': 'interviewer', 'par.tag': 'Tag',
   'par.tagTitle': 'Tag the selected text as spoken by {label}', 'par.exists': '{label} already exists.',
-  'par.confirmDelete': 'Delete participant {label}? Their speaker tags are removed; coded extracts stay.',
+  'toast.parDeleted': 'Deleted participant {label}: their speaker tags are removed, coded extracts stay.',
   'parEdit.label': 'ID / pseudonym', 'parEdit.interviewer': 'Interviewer / moderator (tagged, but not counted as a participant)',
   'parEdit.attrs': 'Attributes (one “key: value” per line)', 'parEdit.attrsPh': 'Age: 40s\nGender: Female\nRole: Ward nurse', 'parEdit.delete': 'Delete participant',
   // viewer
@@ -69,7 +70,7 @@ I18N.en = {
   'codeEdit.title': 'Edit code', 'codeEdit.name': 'Name', 'codeEdit.desc': 'Description (what this code captures)', 'codeEdit.merge': 'Merge', 'codeEdit.mergeNone': '— merge into another code —',
   'codeEdit.why': 'Why?', 'codeEdit.whyNote': '(optional — saved with a rename, merge or delete)', 'codeEdit.whyPh': 'e.g. Both codes describe the same reliance on colleagues',
   'codeEdit.delete': 'Delete code', 'codeEdit.needName': 'A code needs a name.', 'codeEdit.exists': 'A code called “{name}” already exists. Use “Merge” instead.',
-  'codeEdit.confirmDelete': (p) => `Delete code “${p.code}”?${p.n ? ` It is removed from ${p.n} extract(s); extracts with no other code are removed.` : ''} (You can undo.)`,
+  'toast.codeDeleted': 'Deleted code “{code}”: extracts with no other code are removed.',
   'seg.title': 'Coded extract', 'seg.keyExtract': 'Key extract', 'seg.keyTitle': 'Mark as a key extract for the write-up (only key extracts appear in the theme table)',
   'seg.participant': 'Participant', 'seg.codedBy': 'coded by {by}', 'seg.uncodeTitle': 'Remove this code from the extract', 'seg.addCode': '+ Add another code to this extract…',
   'seg.memoPh': 'Analytic memo on this extract…', 'seg.remove': 'Remove extract (all codes)', 'seg.noParticipant': 'no participant',
@@ -95,13 +96,13 @@ I18N.en = {
   'theme.reviewPh': 'Review notes: what changed, what was split, merged or set aside, and why…',
   'theme.phase5': 'Define & name', 'theme.defPh': 'Definition: the central organising concept, its scope and boundaries, and how it relates to the other themes…',
   'theme.showExtracts': 'Show extracts ({n})', 'theme.hideExtracts': 'Hide extracts ({n})', 'theme.addSub': '+ Subtheme', 'theme.newSub': 'New subtheme',
-  'theme.confirmDelete': (p) => `Delete “${p.theme}”? Its codes go back to the pool${p.n ? ` and its ${p.n} subtheme(s) become themes` : ''}. Tip: use “Set aside” instead to keep a record. (You can undo.)`,
+  'toast.themeDeleted': 'Deleted “{theme}”: its codes are back in the pool. (“Set aside” keeps a theme in view instead.)',
   // audit & journal
   'audit.title': 'Analysis record', 'audit.intro': 'Record how your assumptions, position and decisions shape the analysis. Entries are timestamped and appear in Appendix A.',
   'audit.journalPh': 'What did you notice? What surprised you? Why did you make this decision?', 'audit.addEntry': 'Add entry',
   'audit.help': '<b>Logged automatically:</b> imports, codes created / renamed / merged / deleted, theme changes and status, review notes and definitions, speaker tags, and single coding actions.<br><br><b>Write from anywhere:</b> press <kbd class="border border-slate-300 rounded px-1">Ctrl J</kbd> (<kbd class="border border-slate-300 rounded px-1">⌘J</kbd>) or the Journal button. The note keeps what you were looking at and a snapshot of your themes (“Structure then”).',
   'audit.all': 'All entries ({n})', 'audit.decisions': 'Interpretive decisions only (no single coding actions)', 'audit.empty': 'Nothing logged yet.',
-  'audit.from': 'from', 'audit.to': 'to', 'audit.why': 'Why', 'audit.about': 'About', 'audit.deleteEntry': 'Delete journal entry', 'audit.confirmDelete': 'Delete this journal entry? Its text is removed; the record keeps only that an entry of this type and date was deleted.',
+  'audit.from': 'from', 'audit.to': 'to', 'audit.why': 'Why', 'audit.about': 'About', 'audit.deleteEntry': 'Delete journal entry', 'toast.journalDeleted': 'Deleted the journal entry: the record keeps only that an entry of this type and date was deleted.',
   'audit.structure': 'Structure then', 'audit.structureTitle': 'Code and theme structure at this moment, and what has changed since', 'audit.addNote': 'Add a note',
   'cat.journal': 'Reflexive journal', 'cat.familiarisation': 'Familiarisation', 'cat.codebook': 'Codes', 'cat.coding': 'Coding actions',
   'cat.themes': 'Themes', 'cat.participants': 'Participants', 'cat.import': 'Data import', 'cat.system': 'System',
@@ -211,7 +212,7 @@ I18N.en = {
   'integrity.problems': '{n} problem(s) found in the project data (details in the browser console). Please make a backup and report it on GitHub.',
   'log.keySet': 'Marked an extract as a key extract (★)', 'log.keyUnset': 'Unmarked a key extract (★)',
   'restore.failed': 'The backup could not be written to this browser ({error}). Nothing was changed: your current project is still here.', 'reset.failed': 'The project could not be reset ({error}). Nothing was changed.',
-  'restore.invalidJson': 'This is not a valid JSON file.', 'restore.notBackup': 'This file is not a Reflexive Thematic Analysis Canvas backup.',
+  'restore.invalidJson': 'This is not a valid JSON file.', 'restore.notBackup': 'This file is not a Reflexive Thematic Analysis Canvas backup.', 'restore.newer': 'This backup was made by a newer version of the app (project format {format}). Open it with that version, or update this copy of the app.',
   'restore.confirm': 'Replace the current project with “{name}”? The current project in this browser is overwritten.', 'toast.restored': 'Project restored',
   'reset.confirm1': 'Start a new, empty project? Everything in this browser is deleted. Make a backup first if you need it.',
   'reset.confirm2': 'Really delete all documents, codes, themes and the analysis record?',

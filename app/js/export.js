@@ -266,12 +266,11 @@ function renderExportView() {
     const n = tableNumber(id, opts);
     const label = (n ? tr('exp.tableN', { n }) + ' ' : '') + tr(`exp.nav.${id}`);
     const on = state.exportTable === id;
-    return `<button data-t="${id}" class="w-full text-left px-3 py-2 text-xs rounded-md cursor-pointer ${on ? 'bg-indigo-600 text-white font-bold' : excluded ? 'text-slate-400 hover:bg-slate-100' : 'text-slate-700 hover:bg-slate-100'}">
+    return `<button type="button" data-action="exp-nav" data-t="${id}" class="w-full text-left px-3 py-2 text-xs rounded-md cursor-pointer ${on ? 'bg-indigo-600 text-white font-bold' : excluded ? 'text-slate-400 hover:bg-slate-100' : 'text-slate-700 hover:bg-slate-100'}">
       ${id === 'narrative' ? '<i class="ph ph-pen-nib"></i> ' : ''}${escapeHtml(label)}${excluded ? ` <span class="text-[10px] ${on ? 'text-indigo-200' : 'text-slate-400'}">${escapeHtml(tr('exp.notIncluded'))}</span>` : ''}</button>`;
   };
   nav.innerHTML = navBtn('narrative') + `<div class="text-[10px] font-bold text-slate-400 uppercase tracking-wide px-3 pt-3 pb-1">${escapeHtml(tr('exp.supporting'))}</div>` +
     EXPORT_VIEWS.filter(id => id !== 'narrative').map(navBtn).join('');
-  nav.querySelectorAll('button').forEach(b => b.onclick = () => { state.exportTable = b.dataset.t; renderExportView(); });
   const isNarr = state.exportTable === 'narrative';
   document.getElementById('csvBtn').disabled = isNarr;
   document.getElementById('copyTableLabel').textContent = tr(isNarr ? 'exp.copyText' : 'exp.copy');
@@ -317,7 +316,7 @@ function renderNarrativeEditor() {
           <details class="mt-1">
             <summary class="text-[11px] font-semibold text-indigo-700 cursor-pointer select-none">${escapeHtml(tr('narr.extracts', { n: segs.length }))}</summary>
             <div class="mt-1 space-y-1 max-h-64 overflow-y-auto">${segs.map(s => `<div class="flex items-start gap-1.5">
-              <button type="button" class="narr-insert shrink-0 text-[10px] font-bold text-emerald-700 border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 rounded px-1.5 py-0.5 cursor-pointer" data-seg="${s.id}" title="${escapeHtml(tr('narr.insertTitle'))}">${escapeHtml(tr('narr.insert'))}</button>
+              <button type="button" data-action="narr-insert" class="narr-insert shrink-0 text-[10px] font-bold text-emerald-700 border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 rounded px-1.5 py-0.5 cursor-pointer" data-seg="${s.id}" title="${escapeHtml(tr('narr.insertTitle'))}">${escapeHtml(tr('narr.insert'))}</button>
               <div class="flex-1 min-w-0">${extractLinkHtml(s)}</div></div>`).join('') || `<div class="text-[11px] text-slate-400">${escapeHtml(tr('code.noExtracts'))}</div>`}</div>
           </details>
         </section>`;
@@ -343,9 +342,9 @@ function renderNarrativeEditor() {
   el.querySelectorAll('.narr-section').forEach(sec => {
     const t = themeById(sec.dataset.theme);
     const ta = sec.querySelector('.narr-text');
-    let caret = ta.value.length;
     let logged = t.narrative || '';
-    const remember = () => { caret = ta.selectionStart ?? ta.value.length; };
+    ta.dataset.caret = String(ta.value.length); // where “Insert” puts an extract: the last caret position
+    const remember = () => { ta.dataset.caret = String(ta.selectionStart ?? ta.value.length); };
     ['keyup', 'click', 'blur', 'input'].forEach(ev => ta.addEventListener(ev, remember));
     ta.addEventListener('input', () => { t.narrative = ta.value; saveSoon(`narr.${t.id}`, () => dbPut('themes', t)); });
     bindPendingCommit(ta, async () => {
@@ -354,19 +353,23 @@ function renderNarrativeEditor() {
       logged = t.narrative || '';
       await saveChange([{ store: 'themes', put: { ...t } }], changed ? { category: 'themes', ak: 'log.narrative', ap: { theme: t.name }, dk: 'log.d.chars', dp: { n: logged.length } } : []);
     });
-    sec.querySelectorAll('.narr-insert').forEach(b => b.onclick = () => {
-      const seg = state.segments.find(s => s.id === b.dataset.seg);
-      if (!seg) return;
-      const quote = extractCite(seg, LANG);
-      const before = ta.value.slice(0, caret), after = ta.value.slice(caret);
-      const pad = before && !/\s$/.test(before) ? ' ' : '';
-      ta.value = before + pad + quote + after;
-      caret = (before + pad + quote).length;
-      ta.focus(); ta.setSelectionRange(caret, caret);
-      ta.dispatchEvent(new Event('input')); // saved and logged like typed text
-    });
   });
-  bindExtractLinks(el);
+}
+
+// An extract cited into the theme's narrative at the last caret position: saved and logged like typed text
+function insertExtractInNarrative(sec, segId) {
+  const seg = state.segments.find(s => s.id === segId);
+  const ta = sec?.querySelector('.narr-text');
+  if (!seg || !ta) return;
+  const quote = extractCite(seg, LANG);
+  const caret = Math.min(Number(ta.dataset.caret ?? ta.value.length), ta.value.length);
+  const before = ta.value.slice(0, caret), after = ta.value.slice(caret);
+  const pad = before && !/\s$/.test(before) ? ' ' : '';
+  ta.value = before + pad + quote + after;
+  const at = (before + pad + quote).length;
+  ta.dataset.caret = String(at);
+  ta.focus(); ta.setSelectionRange(at, at);
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
 // "Mostly inductive · Mostly latent" from the Project setup (RTARG: specific orientation to RTA)
@@ -479,7 +482,7 @@ function downloadExtractsCsv() {
 }
 
 async function downloadDocx() {
-  if (typeof docx === 'undefined') { alert(tr('err.docxLib')); return; }
+  if (typeof docx === 'undefined') { await showNotice(tr('err.docxLib')); return; }
   const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, BorderStyle, PageOrientation, HeadingLevel } = docx;
   const opts = exportOptions();
   const thick = { style: BorderStyle.SINGLE, size: 12, color: '0F172A' };
@@ -535,6 +538,8 @@ async function downloadDocx() {
 }
 
 function setupExportEvents() {
+  delegateActions(document.getElementById('exportNav'), { 'exp-nav': el => { state.exportTable = el.dataset.t; renderExportView(); } });
+  delegateActions(document.getElementById('exportPreview'), { 'narr-insert': el => insertExtractInNarrative(el.closest('.narr-section'), el.dataset.seg) });
   document.getElementById('copyTableBtn').onclick = copyCurrentTable;
   document.getElementById('mdBtn').onclick = downloadMarkdown;
   document.getElementById('csvBtn').onclick = downloadCurrentCsv;

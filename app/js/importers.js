@@ -211,7 +211,7 @@ async function importFiles(fileList) {
       continue;
     }
     if (state.docs.some(d => d.name === f.name)) {
-      if (!confirm(tr('imp.duplicate', { file: f.name }))) continue;
+      if (!await askConfirm(tr('imp.duplicate', { file: f.name }))) continue;
     }
     try {
       const buf = await f.arrayBuffer();
@@ -300,7 +300,7 @@ function openCsvImportDialog(filename, text, encoding, { buildOnly = false } = {
       const idCol = Number((modal.querySelector('input[name="csvIdCol"]:checked') || {}).value ?? -1);
       const textCols = [...modal.querySelectorAll('.csv-text:checked')].map(x => Number(x.value));
       const attrCols = [...modal.querySelectorAll('.csv-attr:checked')].map(x => Number(x.value)).filter(i => i !== idCol && !textCols.includes(i));
-      if (!textCols.length) { alert(tr('csv.needTextCol')); return; }
+      if (!textCols.length) { await showNotice(tr('csv.needTextCol')); return; }
       let fullText = '';
       const blocks = [], ptags = [];
       for (let r = 0; r < data.length; r++) {
@@ -319,7 +319,7 @@ function openCsvImportDialog(filename, text, encoding, { buildOnly = false } = {
           ptags.push({ id: uid('pt'), docId: null, s, e: fullText.length, participantId: part.id });
         }
       }
-      if (!fullText) { alert(tr('csv.empty')); return; }
+      if (!fullText) { await showNotice(tr('csv.empty')); return; }
       modal.classList.add('hidden');
       if (buildOnly) { okBtn.onclick = null; cancelBtn.onclick = null; resolve({ text: fullText, blocks, encoding }); return; }
       await addDocument({ name: filename, kind: 'csv', encoding, text: fullText, blocks, ptags });

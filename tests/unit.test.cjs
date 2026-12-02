@@ -173,3 +173,27 @@ test('referenceRepairOps: what points at something gone, as ops; the project is 
   assert.deepEqual(p.meta.mapLinks, []);
   assert.deepEqual(L.checkInvariants(p), []);
 });
+
+// ---- Project format ----
+const fixture1 = require('./fixtures/project-format-1.json');
+test('upgradeProjectData: format 1 (schema: 1) opens, input untouched; newer formats and other files are refused', () => {
+  const copy = JSON.stringify(fixture1);
+  const up = L.upgradeProjectData(fixture1);
+  assert.equal(up.from, 1);
+  assert.equal(up.data.format, L.PROJECT_FORMAT);
+  assert.equal(JSON.stringify(fixture1), copy);
+  assert.equal(L.upgradeProjectData({ ...fixture1, app: 'thematic-analysis-canvas' }).from, 1);
+  assert.deepEqual(L.upgradeProjectData({ ...fixture1, format: L.PROJECT_FORMAT + 1 }), { error: 'newer', format: L.PROJECT_FORMAT + 1 });
+  assert.equal(L.upgradeProjectData({ app: 'something-else' }).error, 'notBackup');
+  assert.equal(L.upgradeProjectData(null).error, 'notBackup');
+  for (let f = 1; f < L.PROJECT_FORMAT; f++) assert.equal(typeof L.FORMAT_STEPS[f], 'function', `a step from format ${f}`);
+});
+
+test('the format-1 fixture keeps the project rules once upgraded and sanitised', () => {
+  const clean = L.sanitizeProjectData(L.upgradeProjectData(fixture1).data);
+  const p = { ...clean.collections, meta: clean.meta };
+  assert.deepEqual(L.checkInvariants(p), []);
+  assert.equal(p.segments.length, fixture1.segments.length);
+  assert.equal(p.themes.flatMap(t => t.excludedSegIds).length, 1);
+  assert.equal(p.meta.mapLinks.length, 1);
+});

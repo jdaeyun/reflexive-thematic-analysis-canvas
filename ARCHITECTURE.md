@@ -30,10 +30,11 @@ Today:
  ┌────────────────────────────────────────────────────────────────────────────────────────────┐
  │ ta_canvas.html   markup of the 4 tabs, the journal drawer and the dialogs                   │
  └────────────────────────────────────────────────────────────────────────────────────────────┘
- ┌──────────── feature files: each draws its views AND changes data in its handlers ───────────┐
+ ┌──────────── feature files: views that only draw, and the actions their buttons run ─────────┐
  │ coding.js  revise.js  themes.js  thematic-map.js  audit.js  journal.js  export.js (reads)   │
  │ importers.js  refi-qda.js  app.js                                                            │
- │   render…()  builds HTML from `state` and attaches onclick / onchange handlers inside it    │
+ │   render…()  builds HTML from `state`; buttons carry data-action="…" (no handlers attached)  │
+ │   actions    one listener per view root (delegateActions) → THEME_ACTIONS, CODING_ACTIONS …  │
  │   handler    builds changed copies → saveChange(ops, entries) (one transaction) → re-render  │
  └───────────────▲────────────────────────────────────────────────────────────────────────────┘
                  │ uses
@@ -54,8 +55,8 @@ Today:
 
 Logic that can be decided without the page lives in the pure `logic.js` (stage 2); every change goes through one save path,
 `saveChange(ops, entries)` (core.js, stage 3: the records and their log entries in one transaction, `state` follows only
-once stored). Target (§9, stage 4): views only draw, and buttons that change data carry `data-action`, run by one listener
-per view.
+once stored). Views only draw (stage 4): buttons and selects that do something carry `data-action`, run by one listener
+per view; questions and notices use the app's own dialog (`askConfirm` / `showNotice`).
 
 All files are classic `<script>`s sharing one global scope (so `file://` works). Load order (ta_canvas.html): `version.js`,
 `prefs.js`, `messages-en.js`, `messages-ja.js`, `i18n.js`, `logic.js`, `core.js`, `importers.js`, `coding.js`, `revise.js`,
@@ -132,10 +133,16 @@ indexes (`byId`, the speaker-range index of `participantsForRange()`) are checke
 
 ### 4.5 Format and compatibility
 
-Backups carry `app: 'reflexive-thematic-analysis-canvas'` and `schema: 1`; older backups from before the rename
-(`thematic-analysis-canvas`) are accepted. Data from outside goes through `sanitizeProjectData()` (safe ids, colours,
-offsets). There is no upgrade step and no fixture yet: stage 4 adds `PROJECT_FORMAT`, `upgradeProjectData()` and a
-compatibility fixture, as in ME.
+Backups carry `app: 'reflexive-thematic-analysis-canvas'` and `format: PROJECT_FORMAT` (logic.js; currently 1). Backups
+made before the field existed (v0.10.x and earlier) say `schema: 1`, which is format 1; those from before the rename
+(`thematic-analysis-canvas`) are accepted too. Restore first runs `upgradeProjectData()` (logic.js, pure): it refuses a
+file that is not a backup and one made by a newer version (a later format), and brings an older format up step by step
+(`FORMAT_STEPS`). Then the data go through `sanitizeProjectData()` (safe ids, colours, offsets).
+
+**Changing the format.** When the shape of a stored record changes: raise `PROJECT_FORMAT`, add the step from the previous
+format to `FORMAT_STEPS`, and add a fixture made by the release before the change to `tests/fixtures/` (`project-format-N.json`,
+made with that release's own code, never by hand). The unit and browser tests restore every fixture and check the
+project's rules. `tests/fixtures/project-format-1.json` was made with v0.10.0.
 
 ## 5. Lifecycle
 
@@ -233,7 +240,7 @@ Four stages, each a pull request that keeps every test passing and can be releas
 | 1 | This document, the operations inventory, `CLAUDE.md` as the short form; messages split into `messages-en.js` / `messages-ja.js`; design principles and "what it does not do" on the site | unchanged | done (v0.10.x) |
 | 2 | `logic.js`: pure functions moved out of the views (text diff and offset mapping from revise.js, theme membership and coverage, the undo diff / merge, sanitising, `textToDoc`, `textFingerprint`), plus `checkInvariants(project)`: offsets inside the text, extract text equal to its slice, no overlapping speaker ranges, every id pointing at something that exists, `excludedSegIds` only on the theme's own extracts. Node unit tests and scenario tests (chains of steps with `checkInvariants` after each); the app runs the check at start-up and before a backup | unchanged (adds checks) | done: also fixed overlapping speaker ranges after a correction that spans two speakers (`mapSpeakerRanges`) and coding a range outside the text |
 | 3 | One save path: `saveChange(ops, entries)` (core.js) writes copies and their entries in one transaction, then applies them to `state` (`applyOps`); Undo computed as ops on a copy (`undoOps`, `referenceRepairOps`) and stored the same way; structure snapshots read the state after the change (`projectAfter`); `npm test` runs the inventory in rules mode (flags only where listed with a reason) | same for the user; a refused write changes nothing and leaves no Undo step | done. Ops are built in the handlers (copies), not by separate `op…()` functions in logic.js: a handler's ops are short, and moving them would add a layer without a test that needs it |
-| 4 | Views only draw: `data-action` and one listener per view (coding panel, theme board, map, record, write-up); browser dialogs (`alert` / `confirm` / `prompt`, 33 calls today) replaced by the app's own dialogs (`askChoice`, `askReason`, `showNotice`; a deletion that Undo can reverse does not ask first); `PROJECT_FORMAT` with `upgradeProjectData()` and a compatibility fixture; type check (`tsc` over JSDoc); tests in Chromium, Firefox and WebKit in CI | small visible changes (dialogs) | |
+| 4 | Views only draw: `data-action` and one listener per view (coding panel, theme board, map, record, write-up); browser dialogs (`alert` / `confirm` / `prompt`, 33 calls) replaced by the app's own dialog (`askConfirm`, `showNotice`; a deletion that Undo can reverse does not ask first but offers Undo in its message); `PROJECT_FORMAT` with `upgradeProjectData()` and a compatibility fixture; type check (`tsc` over JSDoc); tests in Chromium, Firefox and WebKit in CI | small visible changes (dialogs, Undo in the message after a deletion) | done (v0.11.0). Removing a document still asks: Undo lasts only until the page is closed. Map boxes keep their pointer handlers (a drag holds state of its own) |
 
 ## 10. Tests and what they guard
 
@@ -242,17 +249,17 @@ Four stages, each a pull request that keeps every test passing and can be releas
 | `npm test` | all of the below (`node --test tests/*.test.cjs`) |
 | tests/unit.test.cjs | logic.js function by function in Node: text import, fingerprint, diff and offset mapping, speaker ranges, merged changes, undo merge, `applyOps` / `undoOps` / `referenceRepairOps` / `projectAfter` / `structureSnapshot`, sanitising, theme membership, every rule of `checkInvariants`, and that logic.js uses nothing of the page |
 | tests/scenario.test.cjs | 300 seeded random corrections of a coded document (replacements, insertions, deletions; Latin, Japanese, emoji): extracts and speaker ranges carried over, `checkInvariants` after each, unchanged extracts keep their text, order kept |
-| tests/app.test.cjs | the app in Chromium over file:// (Playwright): undo, a change that cannot be stored (memory unchanged, no Undo step), the structure snapshot after a status change, restore (including a failed one), exports, text commits without blur, other tabs, dialogs, header widths, wording (small q), version text, message keys in both languages, theme membership, backups without texts, corrected versions (real .docx pairs in samples/revision), REFI-QDA, the start-up repair. **Every test ends with `checkInvariants(state)` = []** |
+| tests/app.test.cjs | the app in Chromium over file:// (Playwright; `TA_BROWSER=firefox` / `webkit` and `TA_HTTP=1` for other engines over http): the app's own dialogs (no browser dialog may appear: the tests answer `#askModal`), buttons through data-action, the v0.10 fixture, undo, a change that cannot be stored (memory unchanged, no Undo step), the structure snapshot after a status change, restore (including a failed one), exports, text commits without blur, other tabs, dialogs, header widths, wording (small q), version text, message keys in both languages, theme membership, backups without texts, corrected versions (real .docx pairs in samples/revision), REFI-QDA, the start-up repair. **Every test ends with `checkInvariants(state)` = []** |
 | tests/inventory.test.cjs | the save rules (`list-operations.mjs --rules`, §8) and that the inventory is up to date (`--check`: re-run `npm run inventory` after changing code that writes) |
+| tests/typecheck.test.cjs | `npm run typecheck`: `tsc` over the app's scripts as one global scope (tsconfig.json, types/globals.d.ts). Not strict: it catches names that do not exist, wrong numbers of arguments and misspelt properties. Save-path types (`Op`, `EntryInput`) are in types/globals.d.ts |
+| CI (.github/workflows/test.yml) | `npm test` (Chromium over file://), then tests/app.test.cjs in Firefox and in WebKit over http |
 
-Stage 4 adds the type check and the other browsers.
-
-## 11. Known gaps (after stage 3)
+## 11. Known gaps (after stage 4)
 
 - The allowed exceptions of §6 / §8 (text fields memory first, drafts, drags, the REFI-QDA import built inside `state`).
-- Render functions attach handlers to the HTML they build (re-attached at every render): stage 4.
-- 33 browser dialogs (`alert` / `confirm` / `prompt`) in app.js, coding.js, importers.js, revise.js and others: stage 4.
-- No format upgrade path or compatibility fixture: stage 4.
+- Text fields and drag and drop are still bound per render (bindPendingCommit and drags hold state of their own).
+- The type check is not strict (no `null` checks, DOM elements typed loosely in types/globals.d.ts).
+- Undo lasts until the page is closed (it is kept in memory only).
 
 ## 12. Working rules in full
 
@@ -361,6 +368,16 @@ Renamed from Thematic Analysis Canvas in the v0.1 beta: Restore still accepts ba
   toolbars wrap (`flex-wrap`, `gap-*`).
 - Dialogs are `.ta-modal`: they get role="dialog", focus moves in when one opens and back when it closes, Tab stays
   inside, Esc closes only the top one and asks before discarding typed text. Icon-only buttons are named from `title`.
+- Never `alert()` / `confirm()` / `prompt()` (the tests fail on any browser dialog): ask with `await askConfirm(message,
+  { ok, danger })` (true / false; Esc = false) and tell with `await showNotice(message, { kind })`, both in core.js, one
+  shared dialog (#askModal) that queues questions. A deletion that Undo can reverse does not ask: it calls `undoToast(msg)`
+  (a message with an Undo button). Removing a document and resetting the project ask, with `danger: true`.
+- Views only draw. A button or select that does something carries `data-action="name"` (and `data-…` for its
+  arguments); the view's actions table (`THEME_ACTIONS`, `CODING_ACTIONS`, `AUDIT_ACTIONS` …) holds what it does, and
+  one listener per view root, set up once in the view's `setup…Events` with `delegateActions(root, actions, idOf)`, runs
+  it (buttons on click, fields on change). Do not attach click handlers inside a render. Text fields keep
+  `bindPendingCommit`; drag and drop and the map's boxes stay bound where they are drawn. Events dispatched by code
+  must bubble (`new Event('change', { bubbles: true })`).
 - Textareas grow with their text up to 60% of the window (`textarea.auto-grow`); after setting a value by code, call
   `growTextarea(el)`.
 - The same project open in two tabs is warned about in both (`#multiTabBanner`, BroadcastChannel); nothing is blocked.
@@ -411,7 +428,8 @@ Renamed from Thematic Analysis Canvas in the v0.1 beta: Restore still accepts ba
 
 ### 12.3 Tests
 
-`npm test` runs the browser tests (tests/app.test.cjs, Playwright + Chromium over file://). First time: `npm install`,
+`npm test` runs the Node tests, the save rules, the type check and the browser tests (tests/app.test.cjs, Playwright +
+Chromium over file://; `TA_BROWSER=firefox` or `webkit`, with `TA_HTTP=1`, for the other engines). First time: `npm install`,
 then `npx playwright install chromium`; with a Chromium already on the machine, `CHROMIUM_PATH=/path/to/chromium npm test`.
 Tests wait for `window.taReady` (start-up finished) before touching the page. Add a test when fixing a bug or
 changing behaviour; run the whole suite more than once when a test depends on timing. Also try both http

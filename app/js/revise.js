@@ -138,7 +138,7 @@ async function startRevision(file) {
   if (!read) return;
   if (read.text === doc.text) { showToast(tr('revise.same')); return; }
   let plan;
-  try { plan = planRevision(doc, read.text, read.blocks); } catch (e) { alert(e.message); return; }
+  try { plan = planRevision(doc, read.text, read.blocks); } catch (e) { await showNotice(e.message); return; }
   openRevisionDialog(plan, file.name);
 }
 
@@ -178,7 +178,7 @@ function openRevisionDialog(plan, fileName) {
   okBtn.onclick = async () => {
     const reason = reasonOf();
     if (!reason) return;
-    if (reason === 'pseudonym' && !confirm(tr('revise.pseudoConfirm'))) return;
+    if (reason === 'pseudonym' && !await askConfirm(tr('revise.pseudoConfirm'))) return;
     okBtn.disabled = true;
     try {
       const res = await applyRevision(plan, reason, document.getElementById('reviseNote').value.trim(), { replaceInWritings: !!document.getElementById('reviseWritings')?.checked });
@@ -186,7 +186,7 @@ function openRevisionDialog(plan, fileName) {
       showToast(tr('revise.done', res), 'success');
     } catch (e) {
       console.error(e);
-      alert(tr('revise.failed', { error: e?.message || String(e) }));
+      await showNotice(tr('revise.failed', { error: e?.message || String(e) }));
       okBtn.disabled = false;
     }
   };

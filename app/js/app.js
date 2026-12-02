@@ -41,7 +41,7 @@ function renderHeader() {
   renderLastBackup();
   // Website guide in the interface language
   const guide = document.getElementById('guideLink');
-  if (guide) guide.href = `${TA_SITE_URL}${LANG === 'ja' ? 'ja' : 'en'}/guide.html`;
+  if (guide) /** @type {HTMLAnchorElement} */ (guide).href = `${TA_SITE_URL}${LANG === 'ja' ? 'ja' : 'en'}/guide.html`;
 }
 const TA_SITE_URL = 'https://jdaeyun.github.io/reflexive-thematic-analysis-canvas/';
 
@@ -137,7 +137,7 @@ async function backupProject() {
   flushAllPendingSaves(); // the backup includes what was typed a moment ago
   await checkProjectIntegrity(); // reported, never blocking: a backup is most useful exactly when something is wrong
   const meta = { ...state.meta, lastBackupAt: Date.now() }; // in the backup too: a restored project shows when that copy was made
-  const payload = { app: 'reflexive-thematic-analysis-canvas', schema: 1, appVersion: window.TA_CANVAS?.version || '', exportedAt: new Date().toISOString(), exportedBy: state.researcherId || '', meta };
+  const payload = { app: 'reflexive-thematic-analysis-canvas', format: PROJECT_FORMAT, appVersion: window.TA_CANVAS?.version || '', exportedAt: new Date().toISOString(), exportedBy: state.researcherId || '', meta };
   for (const c of COLLECTIONS) payload[c] = state[c];
   downloadBlob(new Blob([JSON.stringify(payload, null, 1)], { type: 'application/json' }), `${safeFileStem()}_${new Date().toISOString().slice(0, 10)}.json`);
   await saveChange([{ store: 'meta', put: meta }]); // a backup changes nothing in the analysis: no entry
@@ -160,11 +160,12 @@ function stripLogQuotes(l) {
   return out;
 }
 async function backupWithoutTexts() {
-  if (!confirm(tr('backupSplit.confirm'))) return;
+  if (!await askConfirm(tr('backupSplit.confirm'))) return;
   flushAllPendingSaves();
   const meta = { ...state.meta, lastBackupAt: Date.now() };
   const stamp = new Date().toISOString().slice(0, 10);
-  const base = { schema: 1, appVersion: window.TA_CANVAS?.version || '', exportedAt: new Date().toISOString(), exportedBy: state.researcherId || '' };
+  const base = { format: PROJECT_FORMAT, appVersion: window.TA_CANVAS?.version || '', exportedAt: new Date().toISOString(), exportedBy: state.researcherId || '' };
+  /** @type {Record<string, any>} */
   const analysis = { app: 'reflexive-thematic-analysis-canvas', textless: true, ...base, meta };
   for (const c of COLLECTIONS) analysis[c] = state[c];
   analysis.docs = state.docs.map(({ text, ...d }) => ({ ...d, textFingerprint: textFingerprint(text) }));
@@ -238,7 +239,7 @@ function reconnectTexts(data) {
       if (unmatched) showToast(tr('reconnect.noMatch', { n: unmatched }), 'error');
     };
     okBtn.onclick = () => finish(fill());
-    partBtn.onclick = () => { if (confirm(tr('reconnect.partialConfirm', { n: docs.length - found.size }))) finish(fill()); };
+    partBtn.onclick = async () => { if (await askConfirm(tr('reconnect.partialConfirm', { n: docs.length - found.size }))) finish(fill()); };
     // Closing the dialog (Cancel, Esc) cancels the restore
     const observer = new MutationObserver(() => { if (modal.classList.contains('hidden')) finish(null); });
     render();
@@ -249,10 +250,13 @@ function reconnectTexts(data) {
 
 async function restoreProject(file) {
   let data;
-  try { data = JSON.parse(await file.text()); } catch (e) { alert(tr('restore.invalidJson')); return; }
-  // 'thematic-analysis-canvas': backups made before the app was renamed (v0.1 beta)
-  if (!['reflexive-thematic-analysis-canvas', 'thematic-analysis-canvas'].includes(data.app)) { alert(tr('restore.notBackup')); return; }
-  if (!confirm(tr('restore.confirm', { name: data.meta?.name || file.name }))) return;
+  try { data = JSON.parse(await file.text()); } catch (e) { await showNotice(tr('restore.invalidJson')); return; }
+  // Older backups are brought up to this version's format first (upgradeProjectData, logic.js)
+  const up = upgradeProjectData(data);
+  if (up.error === 'notBackup') { await showNotice(tr('restore.notBackup')); return; }
+  if (up.error === 'newer') { await showNotice(tr('restore.newer', { format: up.format })); return; }
+  data = up.data;
+  if (!await askConfirm(tr('restore.confirm', { name: data.meta?.name || file.name }))) return;
   if (data.textless) {
     data = await reconnectTexts(data);
     if (!data) return;
@@ -276,7 +280,7 @@ async function restoreProject(file) {
     for (const c of COLLECTIONS) state[c] = before[c];
     state.meta = before.meta;
     renderAll();
-    alert(tr('restore.failed', { error: e?.message || String(e) }));
+    await showNotice(tr('restore.failed', { error: e?.message || String(e) }));
     return;
   }
   updateAuditBadge();
@@ -288,15 +292,15 @@ async function restoreProject(file) {
   showToast(tr('toast.restored'), 'success');
 }
 async function resetProject() {
-  if (!confirm(tr('reset.confirm1'))) return;
-  if (!confirm(tr('reset.confirm2'))) return;
+  if (!await askConfirm(tr('reset.confirm1'), { danger: true })) return;
+  if (!await askConfirm(tr('reset.confirm2'), { ok: tr('ask.delete'), danger: true })) return;
   flushAllPendingSaves();
   const meta = defaultMeta();
   try {
     await dbReplaceProject({}, meta);
   } catch (e) {
     console.error('reset', e);
-    alert(tr('reset.failed', { error: e?.message || String(e) }));
+    await showNotice(tr('reset.failed', { error: e?.message || String(e) }));
     return;
   }
   for (const c of COLLECTIONS) state[c] = [];
@@ -320,13 +324,13 @@ function setupColumnResize() {
   const saved = Number(lsGet('ta_left_w')) || LEFT_W.def;
   applyLeftWidth(saved);
   document.querySelectorAll('.col-resizer').forEach(h => {
-    h.addEventListener('pointerdown', (e) => {
+    h.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
       e.preventDefault();
       const col = h.parentElement;
       const startX = e.clientX, startW = col.getBoundingClientRect().width;
       h.setPointerCapture(e.pointerId);
       h.classList.add('dragging'); document.body.classList.add('col-resizing');
-      const move = (ev) => applyLeftWidth(startW + ev.clientX - startX);
+      const move = (/** @type {PointerEvent} */ ev) => applyLeftWidth(startW + ev.clientX - startX);
       const up = (ev) => {
         h.releasePointerCapture(e.pointerId);
         h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up);
@@ -356,23 +360,31 @@ function watchOtherTabs() {
   if (!banner) return;
   const ch = new BroadcastChannel(`ta-tabs-${TA_DB_NAME}`);
   const me = uid('tab');
-  const others = new Set();
+  const others = new Map(); // tab id → when it was last heard from
+  const BEAT = 10000, GONE = 25000; // a tab that has said nothing for GONE ms is taken as closed (its “bye” can be lost)
   let dismissed = false;
   const refresh = () => {
+    const now = Date.now();
+    for (const [id, t] of others) if (now - t > GONE) others.delete(id);
     const show = others.size > 0 && !dismissed;
     banner.classList.toggle('hidden', !show);
     banner.classList.toggle('flex', show);
   };
+  const send = (type) => { try { ch.postMessage({ type, from: me }); } catch (err) { /* channel closed */ } };
   ch.onmessage = (e) => {
     const m = e.data;
     if (!m || m.from === me) return;
-    if (m.type === 'hello') { if (!others.has(m.from)) dismissed = false; others.add(m.from); ch.postMessage({ type: 'present', from: me }); }
-    else if (m.type === 'present') others.add(m.from);
+    if (m.type === 'hello') { if (!others.has(m.from)) dismissed = false; others.set(m.from, Date.now()); send('present'); }
+    else if (m.type === 'present') others.set(m.from, Date.now());
     else if (m.type === 'bye') others.delete(m.from);
     refresh();
   };
-  ch.postMessage({ type: 'hello', from: me });
-  window.addEventListener('pagehide', () => { try { ch.postMessage({ type: 'bye', from: me }); } catch (err) { /* channel closed */ } });
+  send('hello');
+  setInterval(() => { send('present'); refresh(); }, BEAT);
+  // Some browsers drop a message sent while the page is going away: say it as early as possible too
+  window.addEventListener('beforeunload', () => send('bye'));
+  window.addEventListener('pagehide', () => send('bye'));
+  window.addEventListener('pageshow', (e) => { if (e.persisted) send('hello'); }); // back from the browser's page cache
   document.getElementById('multiTabDismissBtn').onclick = () => { dismissed = true; refresh(); };
 }
 
@@ -400,6 +412,7 @@ function trapTab(e) {
 // height (textarea.auto-grow in ta_canvas.css), then scroll. Boxes are measured in batches (read, then write),
 // and hidden ones only once they become visible, so a long write-up does not cost one layout pass per box.
 // growTextarea(el): re-measure a box whose value was set by code (typing is picked up by itself)
+/** @type {(el?: any) => void} */
 let growTextarea = () => {};
 function setupAutoGrowTextareas() {
   const queue = new Set();
@@ -418,7 +431,8 @@ function setupAutoGrowTextareas() {
   const visibility = new IntersectionObserver(entries => entries.forEach(e => { if (e.isIntersecting) schedule(e.target); }));
   const widths = new ResizeObserver(entries => entries.forEach(e => { // only a change of width re-wraps the text
     const w = Math.round(e.contentRect.width);
-    if (e.target._lastW !== w) { e.target._lastW = w; schedule(e.target); }
+    const t = /** @type {any} */ (e.target);
+    if (t._lastW !== w) { t._lastW = w; schedule(t); }
   }));
   const init = (el) => {
     if (el._autoGrow) return;
@@ -547,9 +561,10 @@ function setupShellEvents() {
     if (e.key === 'Escape') {
       // Only the topmost dialog closes; one with unsaved edits asks first
       const open = [...document.querySelectorAll('.ta-modal:not(.hidden)')];
+      if (open.some(m => m.id === 'askModal')) { document.getElementById('askModal').classList.add('hidden'); return; }
       if (open.length) {
         const top = open[open.length - 1];
-        if (top.dataset.dirty === '1' && !confirm(tr('modal.discardConfirm'))) return;
+        if (top.dataset.dirty === '1') { askConfirm(tr('modal.discardConfirm')).then(ok => { if (ok) top.classList.add('hidden'); }); return; }
         top.classList.add('hidden');
         return;
       }
@@ -583,7 +598,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     await loadAll();
   } catch (e) {
     console.error(e);
-    alert(tr('err.storage'));
+    await showNotice(tr('err.storage'));
   }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   state.activeDocId = state.docs[0]?.id || null;

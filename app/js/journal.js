@@ -99,8 +99,8 @@ function captureContext() {
 function contextChipsHtml(ctx, { removable = false } = {}) {
   if (!ctx) return '';
   const chip = (key, icon, label, title) => `<span class="ctx-chip inline-flex items-center gap-1 text-[10px] bg-slate-50 border border-slate-200 text-slate-600 rounded px-1.5 py-0.5 max-w-full" data-key="${key}" title="${escapeHtml(title || label)}">
-    <i class="ph ${icon}"></i><button type="button" class="ctx-go truncate max-w-[16rem] text-left hover:underline cursor-pointer">${escapeHtml(label)}</button>
-    ${removable ? `<button type="button" class="ctx-remove text-slate-400 hover:text-rose-600 cursor-pointer" title="${escapeHtml(tr('jd.detach'))}"><i class="ph ph-x"></i></button>` : ''}</span>`;
+    <i class="ph ${icon}"></i><button type="button" data-action="ctx-go" class="ctx-go truncate max-w-[16rem] text-left hover:underline cursor-pointer">${escapeHtml(label)}</button>
+    ${removable ? `<button type="button" data-action="ctx-remove" class="ctx-remove text-slate-400 hover:text-rose-600 cursor-pointer" title="${escapeHtml(tr('jd.detach'))}"><i class="ph ph-x"></i></button>` : ''}</span>`;
   const out = [];
   if (ctx.doc) out.push(chip('doc', 'ph-file-text', ctx.doc.name));
   if (ctx.extract) out.push(chip('extract', 'ph-highlighter', `“${clip(ctx.extract.text, 50)}”`, `${ctx.extract.text}\n${(ctx.extract.codes || []).join(', ')}`));
@@ -197,8 +197,6 @@ function renderJournalDrawer() {
   const ctxEl = document.getElementById('jdContext');
   const chips = contextChipsHtml(journalDraft.ctx, { removable: true });
   ctxEl.innerHTML = chips ? `<span class="text-[10px] text-slate-400 mr-1">${escapeHtml(tr('jd.attached'))}</span>${chips}` : `<span class="text-[10px] text-slate-400">${escapeHtml(tr('jd.noContext'))}</span>`;
-  ctxEl.querySelectorAll('.ctx-remove').forEach(b => b.onclick = () => { delete journalDraft.ctx[b.closest('.ctx-chip').dataset.key]; renderJournalDrawer(); });
-  ctxEl.querySelectorAll('.ctx-go').forEach(b => b.onclick = () => goToContext(journalDraft.ctx, b.closest('.ctx-chip').dataset.key));
 
   const recent = state.logs.filter(l => l.category === 'journal').slice(-6).reverse();
   document.getElementById('jdRecent').innerHTML = recent.length ? recent.map(l => `
@@ -276,6 +274,10 @@ function promptNote({ title, placeholder = tr('prompt.whyPh'), mode = 'reason', 
 }
 
 function setupJournalEvents() {
+  delegateActions(document.getElementById('jdContext'), {
+    'ctx-remove': (el, key) => { delete journalDraft.ctx[key]; renderJournalDrawer(); },
+    'ctx-go': (el, key) => goToContext(journalDraft.ctx, key)
+  }, el => el.closest('.ctx-chip')?.dataset.key);
   document.getElementById('jdType').innerHTML = journalTypeOptions();
   document.getElementById('jdType').addEventListener('change', (e) => { applyJournalTemplate(e.target, document.getElementById('jdText')); updateJournalDraftIndicators(); });
   document.getElementById('journalOpenBtn').onclick = (e) => { e.stopPropagation(); toggleJournal(); };

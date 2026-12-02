@@ -4,20 +4,62 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { chromium } = require('playwright');
+const http = require('node:http');
+const fs = require('node:fs');
+const playwright = require('playwright');
 
-const APP_URL = pathToFileURL(path.join(__dirname, '..', 'ta_canvas.html')).href;
-let browser;
-before(async () => { browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}); });
-after(async () => { await browser?.close(); });
+// TA_BROWSER=chromium (default) | firefox | webkit. TA_HTTP=1 serves the folder over http instead of file:// (CI runs
+// Chromium over file://, as the offline edition is opened, and Firefox / WebKit over http, as on GitHub Pages).
+const ENGINE = process.env.TA_BROWSER || 'chromium';
+const ROOT = path.join(__dirname, '..');
+let APP_URL = pathToFileURL(path.join(ROOT, 'ta_canvas.html')).href;
+let browser, server;
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.png': 'image/png' };
+before(async () => {
+  if (process.env.TA_HTTP) {
+    server = http.createServer((req, res) => {
+      const file = path.join(ROOT, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+      if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
+      res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+      fs.createReadStream(file).pipe(res);
+    });
+    await new Promise(r => server.listen(0, '127.0.0.1', r));
+    APP_URL = `http://127.0.0.1:${server.address().port}/ta_canvas.html`;
+  }
+  const opts = ENGINE === 'chromium' && process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {};
+  browser = await playwright[ENGINE].launch(opts);
+});
+after(async () => { await browser?.close(); server?.close(); });
+
+// The app asks with its own dialog (askConfirm / showNotice, core.js). In the tests it is answered as soon as it opens:
+// OK unless window.__askAnswer is false; every message shown is kept in window.__asked.
+function autoAnswer() {
+  window.__asked = [];
+  window.__askAnswer = true;
+  document.addEventListener('DOMContentLoaded', () => {
+    const m = document.getElementById('askModal');
+    if (!m) return; // another document (the blank page a browser starts with)
+    new MutationObserver(() => {
+      if (m.classList.contains('hidden')) return;
+      window.__asked.push(document.getElementById('askMessage').textContent);
+      if (window.__askAnswer !== null) setTimeout(() => document.getElementById(window.__askAnswer ? 'askOk' : 'askCancel').click(), 0);
+    }).observe(m, { attributes: true, attributeFilter: ['class'] });
+  });
+}
+async function newContext() {
+  const context = await browser.newContext();
+  await context.addInitScript(autoAnswer);
+  return context;
+}
+const askedOf = page => page.evaluate(() => window.__asked);
 
 // A fresh browser context per test = an empty IndexedDB
 async function openApp() {
-  const context = await browser.newContext();
+  const context = await newContext();
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  page.on('dialog', d => d.accept());
+  page.on('dialog', d => { errors.push(`browser dialog: ${d.message()}`); d.accept(); }); // the app never uses them
   await page.goto(APP_URL);
   await page.waitForFunction(() => window.taReady === true);
   await page.evaluate(() => document.querySelectorAll('.ta-modal').forEach(m => m.classList.add('hidden')));
@@ -26,6 +68,7 @@ async function openApp() {
     const problems = await page.evaluate(() => checkInvariants(state)).catch(() => []);
     await context.close();
     assert.deepEqual(problems, [], 'project rules after the test');
+    assert.deepEqual(errors.filter(e => e.startsWith('browser dialog')), [], 'the app uses its own dialogs');
   };
   return { page, errors, close };
 }
@@ -225,7 +268,7 @@ test('setting a theme to defined without a definition is allowed and shows a gen
     switchTab('themes');
     const sel = document.querySelector('.theme-card .theme-status');
     sel.value = 'defined';
-    sel.dispatchEvent(new Event('change'));
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
     await new Promise(res => setTimeout(res, 50));
     return { status: state.themes[0].status, hint: document.querySelector('.theme-card').textContent.includes(tr('hint.noDefinition')), phaseInOption: [...sel.options].some(o => /\(/.test(o.textContent)) };
   });
@@ -260,13 +303,11 @@ test('REFI-QDA export and import round-trip the coded extracts', async () => {
 
 test('Escape closes only the top dialog and asks before discarding typed text', async () => {
   const { page, close } = await openApp();
-  const asked = [];
-  page.removeAllListeners('dialog');
-  page.on('dialog', d => { asked.push(d.message()); d.dismiss(); });
-  await page.evaluate(() => openProjectModal());
+  await page.evaluate(() => { window.__askAnswer = false; openProjectModal(); });
   await page.fill('#projName', 'typed');
   await page.keyboard.press('Escape');
-  assert.equal(asked.length, 1);
+  await page.waitForTimeout(100);
+  assert.equal((await askedOf(page)).length, 1);
   assert.equal(await page.isVisible('#projectModal'), true);
   await close();
 });
@@ -362,7 +403,7 @@ test('a familiarisation note stays with its document when another document is op
 // ---- Start-up and safety ----
 
 test('the app starts when browser storage (localStorage) is blocked', async () => {
-  const context = await browser.newContext();
+  const context = await newContext();
   await context.addInitScript(() => {
     Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } });
   });
@@ -376,10 +417,9 @@ test('the app starts when browser storage (localStorage) is blocked', async () =
 });
 
 test('a second tab with the same project shows a warning in both tabs, and it clears when one closes', async () => {
-  const context = await browser.newContext();
+  const context = await newContext();
   const open = async () => {
     const p = await context.newPage();
-    p.on('dialog', d => d.accept());
     await p.goto(APP_URL);
     await p.waitForFunction(() => window.taReady === true);
     return p;
@@ -568,9 +608,6 @@ test('theme review uses questions: no checkboxes, no counting thresholds', async
 
 test('a restore that fails while writing leaves the current project unchanged, in memory and in the browser', async () => {
   const { page, close } = await openApp();
-  const alerts = [];
-  page.removeAllListeners('dialog');
-  page.on('dialog', d => { if (d.type() === 'alert') alerts.push(d.message()); d.accept(); });
   await seed(page);
   const r = await page.evaluate(async () => {
     const before = { codes: state.codes.map(c => c.name).sort(), segs: state.segments.length };
@@ -597,6 +634,7 @@ test('a restore that fails while writing leaves the current project unchanged, i
   assert.deepEqual(r.stored.codes, r.before.codes);
   assert.equal(r.stored.segs, r.before.segs);
   assert.deepEqual(r.stored.docs, ['d.txt']);
+  const alerts = (await askedOf(page)).filter(m => /could not be written/.test(m));
   assert.equal(alerts.length, 1);
   assert.match(alerts[0], /simulated quota error/);
   await close();
@@ -733,7 +771,7 @@ test('a backup without texts keeps no document text or quoted extract, and resto
     const dt = new DataTransfer();
     dt.items.add(new File([files.texts], 'x_texts.json'));
     input.files = dt.files;
-    input.dispatchEvent(new Event('change'));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
     await new Promise(r => setTimeout(r, 100));
     const okAfter = document.getElementById('reconnectOk').disabled;
     document.getElementById('reconnectOk').click();
@@ -764,7 +802,7 @@ test('a backup without texts also reconnects to the original .txt file, whatever
     const dt = new DataTransfer();
     dt.items.add(new File(['P1: I felt alone at first.\nP2: Nobody listened.'], 'renamed.txt', { type: 'text/plain' }));
     input.files = dt.files;
-    input.dispatchEvent(new Event('change'));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
     await new Promise(r => setTimeout(r, 100));
     document.getElementById('reconnectOk').click();
     await p;
@@ -777,9 +815,6 @@ test('a backup without texts also reconnects to the original .txt file, whatever
 
 test('REFI-QDA export asks first and writes extracts left out of a theme into a note on its set', async () => {
   const { page, close } = await openApp();
-  const asked = [];
-  page.removeAllListeners('dialog');
-  page.on('dialog', d => { asked.push(d.message()); d.accept(); });
   const ids = await seed(page);
   const r = await page.evaluate(async ({ a }) => {
     await createTheme('Feeling alone');
@@ -802,6 +837,7 @@ test('REFI-QDA export asks first and writes extracts left out of a theme into a 
     const notes = [...xml.getElementsByTagName('Note')].filter(n => noteGuids.includes(n.getAttribute('guid'))).map(n => n.textContent);
     return { order, notes };
   }, ids);
+  const asked = await askedOf(page);
   assert.equal(asked.length, 1);
   assert.match(asked[0], /moving the coded data|移す/);
   assert.deepEqual(r.order, ['MemberCode', 'MemberNote']); // Description? MemberCode* MemberSource* MemberNote* (schema order)
@@ -942,7 +978,7 @@ test('a CSV document is corrected with the same column choices, keeping its spea
     await q;
     await new Promise(x => setTimeout(x, 100));
     document.querySelector('input[name="reviseReason"][value="pseudonym"]').checked = true;
-    document.querySelector('input[name="reviseReason"][value="pseudonym"]').dispatchEvent(new Event('change'));
+    document.querySelector('input[name="reviseReason"][value="pseudonym"]').dispatchEvent(new Event('change', { bubbles: true }));
     document.getElementById('reviseOk').click();
     await new Promise(x => setTimeout(x, 300));
     const d = state.docs[0];
@@ -982,9 +1018,8 @@ test('a range outside the document is not coded', async () => {
 });
 
 test('at start-up, links to records that are gone are repaired and the repair is logged', async () => {
-  const context = await browser.newContext();
+  const context = await newContext();
   const page = await context.newPage();
-  page.on('dialog', d => d.accept());
   await page.goto(APP_URL);
   await page.waitForFunction(() => window.taReady === true);
   await page.evaluate(async () => {
@@ -1036,11 +1071,100 @@ test('a status change records the structure as it is after the change', async ()
     renderThemesView();
     const sel = document.querySelector(`.theme-card[data-theme="${themeId}"] .theme-status`);
     sel.value = 'defined';
-    sel.dispatchEvent(new Event('change'));
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
     await new Promise(r => setTimeout(r, 300));
     const e = state.logs.filter(l => l.ak === 'log.statusChanged').pop();
     return e?.snapshot?.themes.find(t => t.id === themeId)?.status;
   }, { themeId, a: ids.a });
   assert.equal(status, 'defined');
+  await close();
+});
+
+test('the app asks with its own dialog: Esc or Cancel is no, OK is yes; a deletion that Undo reverses does not ask', async () => {
+  const { page, close } = await openApp();
+  const ids = await seed(page);
+  const r = await page.evaluate(async ({ a }) => {
+    // answered by hand here
+    window.__askAnswer = null;
+    const m = document.getElementById('askModal');
+    const p1 = askConfirm('first?');
+    await new Promise(r => setTimeout(r, 20));
+    const open1 = !m.classList.contains('hidden');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    const a1 = await p1;
+    const p2 = askConfirm('second?');
+    await new Promise(r => setTimeout(r, 20));
+    document.getElementById('askOk').click();
+    const a2 = await p2;
+    // deleting a code: no question, a toast with Undo, which brings it back
+    const asked = window.__asked.length;
+    await deleteCode(a);
+    undoToast('gone');
+    const btn = [...document.querySelectorAll('#toastHost .toast-action')].pop();
+    btn.click();
+    await new Promise(r => setTimeout(r, 200));
+    return { open1, a1, a2, askedOnDelete: window.__asked.length - asked, back: !!state.codes.find(c => c.id === a) };
+  }, ids);
+  assert.equal(r.open1, true);
+  assert.equal(r.a1, false);
+  assert.equal(r.a2, true);
+  assert.equal(r.askedOnDelete, 0);
+  assert.equal(r.back, true);
+  await close();
+});
+
+test('buttons work through data-action after re-renders (clicks on the real elements)', async () => {
+  const { page, errors, close } = await openApp();
+  const ids = await seed(page);
+  await page.evaluate(() => { switchTab('code'); renderAll(); });
+  // document list → open; code list with a selection → code it; extract panel ★
+  await page.click(`.doc-item[data-doc="${ids.docId}"]`);
+  await page.evaluate(({ docId }) => { state.pendingSel = { docId, s: 58, e: 77, text: 'P2: Nobody listened' }; renderAll(); }, ids);
+  await page.click(`.code-item[data-code="${ids.a}"] .code-row`);
+  await page.waitForFunction(() => state.segments.length === 3);
+  await page.evaluate(() => { state.activeSegId = state.segments.find(s => s.s === 58).id; renderSegmentPanel(); });
+  await page.click('#segKey');
+  await page.waitForFunction(() => state.segments.find(s => s.s === 58).key === true);
+  // theme board: add a subtheme, open its extracts; record: add a note to an entry
+  const tid = await page.evaluate(async ({ a }) => {
+    await createTheme('Alone');
+    document.getElementById('notePrompt').classList.add('hidden');
+    await addCodeToTheme(a, state.themes[0].id, null);
+    switchTab('themes');
+    return state.themes[0].id;
+  }, ids);
+  await page.click(`.theme-card[data-theme="${tid}"] [data-action="theme-add-sub"]`);
+  await page.waitForFunction(t => state.themes.some(x => x.parentId === t), tid);
+  await page.click(`.theme-card[data-theme="${tid}"] [data-action="theme-toggle-extracts"]`);
+  assert.equal(await page.evaluate(t => state.openThemeExtracts.has(t), tid), true);
+  await page.evaluate(() => { document.getElementById('notePrompt').classList.add('hidden'); switchTab('audit'); });
+  await page.click('#auditTimeline [data-action="log-note"]');
+  assert.ok(await page.evaluate(() => !!journalDraft.linkedLogId));
+  assert.deepEqual(errors, []);
+  await close();
+});
+
+test('a backup from v0.10 (project format 1, tests/fixtures) restores with everything in it', async () => {
+  const { page, close } = await openApp();
+  const fixture = require('./fixtures/project-format-1.json');
+  const r = await page.evaluate(async (json) => {
+    await restoreProject(new File([json], 'v0.10.json'));
+    const key = state.segments.find(s => s.key);
+    return {
+      counts: Object.fromEntries(COLLECTIONS.filter(c => c !== 'logs').map(c => [c, state[c].length])),
+      name: state.meta.name, links: (state.meta.mapLinks || []).length, left: state.themes.flatMap(t => t.excludedSegIds || []).length,
+      key: key?.text, snap: state.logs.filter(l => l.snapshot).length, restored: state.logs.some(l => l.ak === 'log.restored')
+    };
+  }, JSON.stringify(fixture));
+  for (const c of ['docs', 'segments', 'ptags', 'codes', 'themes', 'participants']) assert.equal(r.counts[c], fixture[c].length, c);
+  assert.equal(r.name, 'Fixture project');
+  assert.equal(r.links, 1);
+  assert.equal(r.left, 1);
+  assert.equal(r.key, 'Later the group helped me, slowly.');
+  assert.ok(r.snap >= 1);
+  assert.ok(r.restored);
+  // and a backup made now says its format
+  const now = await page.evaluate(async () => { let out = null; const o = downloadBlob; downloadBlob = async b => { out = await b.text(); }; await backupProject(); downloadBlob = o; return JSON.parse(out); });
+  assert.equal(now.format, await page.evaluate(() => PROJECT_FORMAT));
   await close();
 });

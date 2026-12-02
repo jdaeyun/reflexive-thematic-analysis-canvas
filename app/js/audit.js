@@ -81,11 +81,11 @@ function renderAuditView() {
     const fromTo = (l.from || l.to) ? `<div class="mt-1 text-[11px] grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
         ${l.from ? `<span class="text-slate-400">${escapeHtml(tr('audit.from'))}</span><span class="text-slate-500 line-through decoration-slate-300 whitespace-pre-wrap">${escapeHtml(logFromTo(l, l.from))}</span>` : ''}
         ${l.to ? `<span class="text-slate-400">${escapeHtml(tr('audit.to'))}</span><span class="text-slate-700 whitespace-pre-wrap">${escapeHtml(logFromTo(l, l.to))}</span>` : ''}</div>` : '';
-    return `<div class="bg-white border border-slate-200 rounded-lg px-3 py-2 ${l.category === 'journal' ? 'border-l-4 border-l-purple-400' : ''}">
+    return `<div data-log="${l.id}" class="bg-white border border-slate-200 rounded-lg px-3 py-2 ${l.category === 'journal' ? 'border-l-4 border-l-purple-400' : ''}">
       <div class="flex items-center gap-2 text-[10px] text-slate-400">
         <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-bold ${c.cls}"><i class="ph ${c.icon}"></i>${escapeHtml(categoryLabel(l.category))}</span>
         <span>${fmtTime(l.ts)}</span>${l.by ? `<span>· ${escapeHtml(l.by)}</span>` : ''}
-        ${l.category === 'journal' && l.ak !== 'log.journalDeleted' ? `<button class="log-del ml-auto text-slate-300 hover:text-rose-600 cursor-pointer" data-log="${l.id}" title="${escapeHtml(tr('audit.deleteEntry'))}"><i class="ph ph-trash"></i></button>` : ''}
+        ${l.category === 'journal' && l.ak !== 'log.journalDeleted' ? `<button type="button" data-action="log-del" class="log-del ml-auto text-slate-300 hover:text-rose-600 cursor-pointer" data-log="${l.id}" title="${escapeHtml(tr('audit.deleteEntry'))}"><i class="ph ph-trash"></i></button>` : ''}
       </div>
       ${linked ? `<div class="mt-1 text-[10px] text-slate-500"><i class="ph ph-link-simple"></i> ${escapeHtml(tr('audit.about'))}: ${escapeHtml(clip(logAction(linked), 100))} <span class="text-slate-400">(${fmtTime(linked.ts)})</span></div>` : ''}
       <div class="text-xs text-slate-800 mt-1 font-medium whitespace-pre-wrap">${escapeHtml(logAction(l))}</div>
@@ -93,28 +93,31 @@ function renderAuditView() {
       ${fromTo}
       ${l.reason ? `<div class="mt-1.5 text-[11px] bg-purple-50 border border-purple-100 rounded px-2 py-1"><span class="font-bold text-purple-700">${escapeHtml(tr('audit.why'))}:</span> <span class="text-slate-700 whitespace-pre-wrap">${escapeHtml(l.reason)}</span></div>` : ''}
       ${(l.ctx || l.snapshot) ? `<div class="log-ctx mt-1.5 flex flex-wrap items-center gap-1" data-log="${l.id}">${contextChipsHtml(l.ctx)}
-        ${l.snapshot ? `<button type="button" class="log-snap inline-flex items-center gap-1 text-[10px] text-indigo-700 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 rounded px-1.5 py-0.5 cursor-pointer" title="${escapeHtml(tr('audit.structureTitle'))}"><i class="ph ph-tree-structure"></i>${escapeHtml(tr('audit.structure'))}</button>` : ''}</div>` : ''}
-      ${l.category !== 'journal' && l.category !== 'coding' && l.category !== 'system' && !notedIds.has(l.id) ? `<button type="button" class="log-note mt-1 text-[10px] text-slate-400 hover:text-purple-700 cursor-pointer" data-log="${l.id}"><i class="ph ph-note-pencil"></i> ${escapeHtml(tr('audit.addNote'))}</button>` : ''}
+        ${l.snapshot ? `<button type="button" data-action="log-snap" class="log-snap inline-flex items-center gap-1 text-[10px] text-indigo-700 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 rounded px-1.5 py-0.5 cursor-pointer" title="${escapeHtml(tr('audit.structureTitle'))}"><i class="ph ph-tree-structure"></i>${escapeHtml(tr('audit.structure'))}</button>` : ''}</div>` : ''}
+      ${l.category !== 'journal' && l.category !== 'coding' && l.category !== 'system' && !notedIds.has(l.id) ? `<button type="button" data-action="log-note" class="log-note mt-1 text-[10px] text-slate-400 hover:text-purple-700 cursor-pointer" data-log="${l.id}"><i class="ph ph-note-pencil"></i> ${escapeHtml(tr('audit.addNote'))}</button>` : ''}
     </div>`;
   }).join('');
-  list.querySelectorAll('.log-ctx').forEach(row => {
-    const log = state.logs.find(x => x.id === row.dataset.log);
-    row.querySelectorAll('.ctx-go').forEach(b => b.onclick = () => goToContext(log.ctx, b.closest('.ctx-chip').dataset.key));
-    row.querySelector('.log-snap')?.addEventListener('click', () => openSnapshot(log.id));
-  });
-  list.querySelectorAll('.log-note').forEach(b => b.onclick = () => openJournal({ linkedLogId: b.dataset.log, type: 'decision' }));
-  list.querySelectorAll('.log-del').forEach(b => b.onclick = async () => {
-    if (!confirm(tr('audit.confirmDelete'))) return;
-    const gone = state.logs.find(l => l.id === b.dataset.log);
-    pushUndo(['undo.deleteJournal', {}], ['logs']);
-    // The note itself is gone, but not silently: the record keeps that a note of this type and date was removed
-    // (and keeps it after Undo too, which brings the note back)
-    const kept = await saveChange([{ store: 'logs', del: b.dataset.log }],
-      gone ? { category: 'journal', ak: 'log.journalDeleted', ap: { type: gone.ak || '', time: gone.ts } } : []);
-    commitUndo({ keep: kept.map(e => e.id) });
-    updateAuditBadge();
-    renderAuditView();
-  });
+}
+
+// What the record's buttons do (data-action, one listener on #auditTimeline: setupAuditEvents); id = the entry's id
+const AUDIT_ACTIONS = {
+  'ctx-go': (el, id) => goToContext(state.logs.find(x => x.id === id)?.ctx, el.closest('.ctx-chip').dataset.key),
+  'log-snap': (el, id) => openSnapshot(id),
+  'log-note': (el, id) => openJournal({ linkedLogId: id, type: 'decision' }),
+  'log-del': (el, id) => deleteJournalEntry(id)
+};
+
+async function deleteJournalEntry(id) {
+  const gone = state.logs.find(l => l.id === id);
+  pushUndo(['undo.deleteJournal', {}], ['logs']);
+  // The note itself is gone, but not silently: the record keeps that a note of this type and date was removed
+  // (and keeps it after Undo too, which brings the note back)
+  const kept = await saveChange([{ store: 'logs', del: id }],
+    gone ? { category: 'journal', ak: 'log.journalDeleted', ap: { type: gone.ak || '', time: gone.ts } } : []);
+  commitUndo({ keep: kept.map(e => e.id) });
+  updateAuditBadge();
+  renderAuditView();
+  undoToast(tr('toast.journalDeleted'));
 }
 
 function filteredLogs(filter) {
@@ -136,6 +139,7 @@ async function addJournalEntry() {
 }
 
 function setupAuditEvents() {
+  delegateActions(document.getElementById('auditTimeline'), AUDIT_ACTIONS, el => el.closest('[data-log]')?.dataset.log);
   document.getElementById('journalType').innerHTML = journalTypeOptions();
   document.getElementById('journalType').addEventListener('change', (e) => applyJournalTemplate(e.target, document.getElementById('journalText')));
   document.getElementById('journalAddBtn').onclick = addJournalEntry;
