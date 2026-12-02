@@ -33,8 +33,8 @@ app/js/journal.js      journal drawer, decision prompts, context, structure snap
 app/js/export.js       Tab 4: narrative editor, table specs, copy / Markdown / CSV / .docx
 app/js/refi-qda.js     REFI-QDA .qdpx export / import
 app/js/app.js          start-up (→ window.taReady), tabs, setup, backup / restore / reset, dialogs, other-tab warning
-samples/               fictional files in every format; tutorial/ (practice data for the 101); revision/ (.docx pairs)
-site/                  website: {ja,en}/index.html, 101.html (入門), guide.html, rtarg.html; assets/
+samples/               fictional files in every format; tutorial/ (practice data for the tutorial); revision/ (.docx pairs)
+site/                  website: {ja,en}/index.html, tutorial.html, guide.html, rtarg.html (101.html: redirect); assets/
 tests/                 unit + scenario (logic.js in Node), inventory (save rules), typecheck, app.test.cjs (Playwright,
                        file://); fixtures/ (backups made by earlier releases: never edit by hand)
 types/                 globals.d.ts for the type check (vendor globals, Op / EntryInput); tsconfig.json at the root
@@ -98,8 +98,8 @@ Stance (reflexive TA)
 - Japanese: コーディング (not コード化), フェーズ, ステータス.
 
 Website and releases
-- A visible or behavioural change updates BOTH languages of the 101 and the guide (and rtarg.html if reporting is affected);
+- A visible or behavioural change updates BOTH languages of the tutorial and the guide (and rtarg.html if reporting is affected);
   UI labels quoted on the site match the messages exactly. The site never presents the app as a way to learn reflexive TA:
-  the 101 / 入門 is practice with the app, and pages point to Braun & Clarke for the method. Nav on every page: Home / 101
-  (入門) / Guide / RTARG.
+  the tutorial (チュートリアル; never "101" / 入門) is practice with the app, and pages point to Braun & Clarke for the method.
+  Nav on every page: Home / Tutorial (チュートリアル) / Guide / RTARG. README is about the software; the site explains.
 - Edit only `app/version.js` to release; the workflow syncs CITATION.cff, README and the site and publishes (§12.6).
