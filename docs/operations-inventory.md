@@ -5,21 +5,20 @@ re-run it after a change (`-- --check` reports whether this file is out of date)
 Every change is stored through `saveChange(ops, entries)` (records and log entries in one transaction), except the
 exceptions listed below.
 
-**54 units** that write, log or record an Undo step; 16 of them record an Undo step (themselves or through a function they call).
+**53 units** that write, log or record an Undo step; 16 of them record an Undo step (themselves or through a function they call).
 
 | Flag | Units | Meaning |
 |---|---|---|
 | `split-write` | 1 | more than one write in the unit (saveChange, recordLog, dbPut …): records and their entry can end up stored apart |
 | `mutate-first` | 11 | changes `state` (or a record it then stores) in memory before the write: if the browser refuses the write, memory and database differ |
 | `direct-write` | 1 | writes outside saveChange (dbPut / saveMeta): one record, no entry, not undoable |
-| `no-log` | 8 | writes project data and logs nothing, here or in a unit it calls: check whether the change is interpretive (draft saves, layout and bookkeeping are fine) |
+| `no-log` | 7 | writes project data and logs nothing, here or in a unit it calls: check whether the change is interpretive (draft saves, layout and bookkeeping are fine) |
 | `no-key` | 0 | a log entry without a message key (`ak`): its text is not shown in the chosen language |
 
 Every flag is an exception allowed on purpose (`ALLOWED` in the script; `--rules`, run by npm test, fails on any other):
 
 | Unit | Flags | Why |
 |---|---|---|
-| `importers.js ensureParticipant` | `no-log` | a participant made as part of an import or of tagging, which logs the entry |
 | `coding.js clearParticipantInSelection` | `no-log` | speaker bookkeeping (like tagging on import), not an interpretive change |
 | `coding.js renderSegmentPanel bindPendingCommit(memo)` | `mutate-first` `no-log` | a text field: the typed text is set in memory first, so a re-render right after shows it; memos are the researcher's own writing, not logged |
 | `coding.js setupCodingEvents bindPendingCommit(docNote)` | `mutate-first` | a text field: the typed text is set in memory first, so a re-render right after shows it |
@@ -27,7 +26,7 @@ Every flag is an exception allowed on purpose (`ALLOWED` in the script; `--rules
 | `themes.js bindThemeCards bindPendingCommit(nameEl)` | `mutate-first` | a text field: the typed text is set in memory first, so a re-render right after shows it |
 | `themes.js bindThemeCards bindPendingCommit(box)` | `mutate-first` | a text field: the typed text is set in memory first, so a re-render right after shows it |
 | `themes.js moveTheme` | `no-log` | the order of themes on the board is layout |
-| `thematic-map.js renderThemeMap svgEl on 'pointerup'` | `no-log` | positions on the map are layout; the drag moves the boxes in memory as it goes |
+| `thematic-map.js endMapDrag` | `no-log` | positions on the map are layout; the drag moves the boxes in memory as it goes |
 | `thematic-map.js setupMapEvents document.getElementById('mapResetBtn').onclick` | `no-log` | positions on the map are layout |
 | `journal.js save` | `split-write` | two branches (a reason on an entry, or a journal entry), one write each |
 | `export.js bindMetaText bindPendingCommit(box)` | `mutate-first` | a text field: the typed text is set in memory first, so a re-render right after shows it |
@@ -38,43 +37,42 @@ Every flag is an exception allowed on purpose (`ALLOWED` in the script; `--rules
 | `app.js restoreProject` | `mutate-first` | a whole-project write (dbReplaceProject, one transaction); memory is put back if it fails |
 | `app.js resetProject` | `mutate-first` `no-log` | empties the whole project (dbReplaceProject) and then memory; the record goes with everything else |
 
-## app/js/importers.js (2)
+## app/js/importers.js (1)
 
 | Line | In | Trigger | Writes | Log entries (category · key) | Undo | Calls | Flags |
 |---|---|---|---|---|---|---|---|
-| 236 | `addDocument` |  | saveChange(docs, ptags) | import · `log.imported` |  |  |  |
-| 246 | `ensureParticipant` |  | saveChange(participants) |  |  |  | `no-log` |
+| 237 | `addDocument` |  | saveChange(participants, docs, ptags) | import · `log.imported` |  |  |  |
 
 ## app/js/coding.js (20)
 
 | Line | In | Trigger | Writes | Log entries (category · key) | Undo | Calls | Flags |
 |---|---|---|---|---|---|---|---|
 | 78 | `addParticipantFromInput` |  | saveChange(participants) | participants · `log.parAdded` |  |  |  |
-| 98 | `openParticipantEditor` | `document.getElementById('parEditSave').onclick` | saveChange(participants) | participants · `log.parRenamed`<br>participants · `role === 'interviewer' ? 'log.parMarkedInterviewer' : 'log.parMarkedParticipant'` |  |  |  |
-| 114 | `openParticipantEditor` | `document.getElementById('parEditDelete').onclick` | saveChange(ptags, docs, participants) | participants · `log.parDeleted` | undo.deleteParticipant |  |  |
-| 357 | `applyCodeToRange` |  | saveChange(segments) | coding · `log.coded` |  |  |  |
-| 379 | `makeCode` |  | saveChange(codes) | codebook · `log.codeCreated` |  |  |  |
-| 407 | `tagParticipant` |  | saveChange(ptags) | participants · `log.tagged` |  |  |  |
-| 430 | `clearParticipantInSelection` |  | saveChange(ptags) |  |  |  | `no-log` |
-| 449 | `detectSpeakers` |  | saveChange(ptags) | participants · `log.speakersDetected` | undo.detectSpeakers | ensureParticipant |  |
-| 475 | `deleteActiveDocument` |  | saveChange(segments, ptags, docs) | import · `log.docRemoved` | undo.removeDoc |  |  |
-| 580 | `openCodeEditor` | `document.getElementById('codeEditSave').onclick` | saveChange(codes) | codebook · `log.codeRenamed`<br>codebook · `log.codeDesc` | via mergeCodes | mergeCodes |  |
-| 608 | `mergeCodes` |  | saveChange(segments, codes) | codebook · `log.merged` | undo.merge |  |  |
-| 625 | `deleteCode` |  | saveChange(segments, codes) | codebook · `log.codeDeleted` | undo.deleteCode |  |  |
-| 673 | `renderSegmentPanel` | `bindPendingCommit(memo)` | saveChange(segments) |  |  |  | `mutate-first` `no-log` |
-| 685 | `toggleKeyExtract` |  | saveChange(segments) | coding · `key ? 'log.keySet' : 'log.keyUnset'` |  |  |  |
-| 690 | `uncodeSegment` |  | saveChange(segments) | coding · `log.uncoded` | via deleteSegment | deleteSegment |  |
-| 721 | `deleteSegment` |  | saveChange(segments) | coding · `log.extractRemoved` | undo.removeExtract |  |  |
-| 756 | `setupCodingEvents` | `document.getElementById('docDefaultParticipant').onchange` | saveChange(docs) | participants · `log.defaultPar` |  |  |  |
-| 765 | `setupCodingEvents` | `bindPendingCommit(docNote)` | saveChange(docs) | familiarisation · `log.famNotes` |  |  | `mutate-first` |
-| 794 | `resizeSegment` |  | saveChange(segments) | coding · `log.extractResized` | undo.resizeExtract |  |  |
-| 1019 | `splitCode` |  | saveChange(codes, segments) | codebook · `keep ? 'log.codeSplitCopy' : 'log.codeSplit'` | undo.split | makeCode |  |
+| 99 | `openParticipantEditor` | `document.getElementById('parEditSave').onclick` | saveChange(participants) | participants · `log.parRenamed`<br>participants · `role === 'interviewer' ? 'log.parMarkedInterviewer' : 'log.parMarkedParticipant'` |  |  |  |
+| 115 | `openParticipantEditor` | `document.getElementById('parEditDelete').onclick` | saveChange(ptags, docs, participants) | participants · `log.parDeleted` | undo.deleteParticipant |  |  |
+| 358 | `applyCodeToRange` |  | saveChange(segments) | coding · `log.coded` |  |  |  |
+| 380 | `makeCode` |  | saveChange(codes) | codebook · `log.codeCreated` |  |  |  |
+| 409 | `tagParticipant` |  | saveChange(ptags) | participants · `log.tagged` |  |  |  |
+| 432 | `clearParticipantInSelection` |  | saveChange(ptags) |  |  |  | `no-log` |
+| 451 | `detectSpeakers` |  | saveChange(participants, ptags) | participants · `log.speakersDetected` | undo.detectSpeakers |  |  |
+| 485 | `deleteActiveDocument` |  | saveChange(segments, ptags, docs) | import · `log.docRemoved` | undo.removeDoc |  |  |
+| 590 | `openCodeEditor` | `document.getElementById('codeEditSave').onclick` | saveChange(codes) | codebook · `log.codeRenamed`<br>codebook · `log.codeDesc` | via mergeCodes | mergeCodes |  |
+| 618 | `mergeCodes` |  | saveChange(segments, codes) | codebook · `log.merged` | undo.merge |  |  |
+| 635 | `deleteCode` |  | saveChange(segments, codes) | codebook · `log.codeDeleted` | undo.deleteCode |  |  |
+| 683 | `renderSegmentPanel` | `bindPendingCommit(memo)` | saveChange(segments) |  |  |  | `mutate-first` `no-log` |
+| 695 | `toggleKeyExtract` |  | saveChange(segments) | coding · `key ? 'log.keySet' : 'log.keyUnset'` |  |  |  |
+| 700 | `uncodeSegment` |  | saveChange(segments) | coding · `log.uncoded` | via deleteSegment | deleteSegment |  |
+| 731 | `deleteSegment` |  | saveChange(segments) | coding · `log.extractRemoved` | undo.removeExtract |  |  |
+| 766 | `setupCodingEvents` | `document.getElementById('docDefaultParticipant').onchange` | saveChange(docs) | participants · `log.defaultPar` |  |  |  |
+| 775 | `setupCodingEvents` | `bindPendingCommit(docNote)` | saveChange(docs) | familiarisation · `log.famNotes` |  |  | `mutate-first` |
+| 804 | `resizeSegment` |  | saveChange(segments) | coding · `log.extractResized` | undo.resizeExtract |  |  |
+| 1029 | `splitCode` |  | saveChange(codes, segments) | codebook · `keep ? 'log.codeSplitCopy' : 'log.codeSplit'` | undo.split | makeCode |  |
 
 ## app/js/revise.js (1)
 
 | Line | In | Trigger | Writes | Log entries (category · key) | Undo | Calls | Flags |
 |---|---|---|---|---|---|---|---|
-| 51 | `applyRevision` |  | dbReplaceProject | familiarisation · `log.docRevised` | undo.revise |  | `mutate-first` |
+| 55 | `applyRevision` |  | dbReplaceProject | familiarisation · `log.docRevised` | undo.revise |  | `mutate-first` |
 
 ## app/js/themes.js (10)
 
@@ -84,22 +82,22 @@ Every flag is an exception allowed on purpose (`ALLOWED` in the script; `--rules
 | 153 | `putBackExtract` |  | saveChange(themes) | themes · `log.extractPutBack` | undo.putBack |  |  |
 | 267 | `setThemeStatus` |  | saveChange(…) | themes · `log.statusChanged` |  |  |  |
 | 289 | `bindThemeCards` | `bindPendingCommit(nameEl)` | saveChange(themes) | themes · `t.parentId ? 'log.subRenamed' : 'log.themeRenamed'` |  |  | `mutate-first` |
-| 300 | `bindThemeCards` | `bindPendingCommit(box)` | saveChange(themes) | themes · `ak` |  |  | `mutate-first` |
-| 332 | `createTheme` |  | saveChange(themes) | themes · `parent ? 'log.subCreated' : 'log.themeCreated'` |  |  |  |
-| 348 | `addCodeToTheme` |  | saveChange(codes) | themes · `from ? 'log.codeMoved' : 'log.codeAddedToTheme'` |  |  |  |
-| 358 | `removeCodeFromTheme` |  | saveChange(codes) | themes · `log.codeRemovedFromTheme` |  |  |  |
-| 365 | `moveTheme` |  | saveChange(themes) |  |  |  | `no-log` |
-| 377 | `deleteTheme` |  | saveChange(…) | themes · `t.parentId ? 'log.subDeleted' : 'log.themeDeleted'` | undo.deleteTheme |  |  |
+| 301 | `bindThemeCards` | `bindPendingCommit(box)` | saveChange(themes) | themes · `ak` |  |  | `mutate-first` |
+| 333 | `createTheme` |  | saveChange(themes) | themes · `parent ? 'log.subCreated' : 'log.themeCreated'` |  |  |  |
+| 349 | `addCodeToTheme` |  | saveChange(codes) | themes · `from ? 'log.codeMoved' : 'log.codeAddedToTheme'` |  |  |  |
+| 359 | `removeCodeFromTheme` |  | saveChange(codes) | themes · `log.codeRemovedFromTheme` |  |  |  |
+| 366 | `moveTheme` |  | saveChange(themes) |  |  |  | `no-log` |
+| 378 | `deleteTheme` |  | saveChange(…) | themes · `t.parentId ? 'log.subDeleted' : 'log.themeDeleted'` | undo.deleteTheme |  |  |
 
 ## app/js/thematic-map.js (5)
 
 | Line | In | Trigger | Writes | Log entries (category · key) | Undo | Calls | Flags |
 |---|---|---|---|---|---|---|---|
-| 175 | `renderThemeMap` | `svgEl on 'pointerup'` | saveChange(themes) |  |  |  | `no-log` |
-| 185 | `onMapLinkClick` |  | saveChange(meta) | themes · `log.mapLinked` |  |  |  |
-| 217 | `save` |  | saveChange(meta) | themes · `log.mapLabel` |  |  |  |
-| 228 | `openLinkEditor` | `pop.querySelector('#mapLinkDelete').onclick` | saveChange(meta) | themes · `log.mapUnlinked` |  |  |  |
-| 278 | `setupMapEvents` | `document.getElementById('mapResetBtn').onclick` | saveChange(themes) |  |  |  | `no-log` |
+| 180 | `endMapDrag` |  | saveChange(themes) |  |  |  | `no-log` |
+| 196 | `onMapLinkClick` |  | saveChange(meta) | themes · `log.mapLinked` |  |  |  |
+| 228 | `save` |  | saveChange(meta) | themes · `log.mapLabel` |  |  |  |
+| 239 | `openLinkEditor` | `pop.querySelector('#mapLinkDelete').onclick` | saveChange(meta) | themes · `log.mapUnlinked` |  |  |  |
+| 291 | `setupMapEvents` | `document.getElementById('mapResetBtn').onclick` | saveChange(themes) |  |  |  | `no-log` |
 
 ## app/js/audit.js (2)
 
@@ -112,8 +110,8 @@ Every flag is an exception allowed on purpose (`ALLOWED` in the script; `--rules
 
 | Line | In | Trigger | Writes | Log entries (category · key) | Undo | Calls | Flags |
 |---|---|---|---|---|---|---|---|
-| 209 | `saveJournalFromDrawer` |  | saveChange(…) | journal · `jt.…` |  |  |  |
-| 251 | `save` |  | saveChange(logs), saveChange(…) | journal · `jt.…` |  |  | `split-write` |
+| 203 | `saveJournalFromDrawer` |  | saveChange(…) | journal · `jt.…` |  |  |  |
+| 245 | `save` |  | saveChange(logs), saveChange(…) | journal · `jt.…` |  |  | `split-write` |
 
 ## app/js/export.js (4)
 
@@ -122,14 +120,14 @@ Every flag is an exception allowed on purpose (`ALLOWED` in the script; `--rules
 | 333 | `bindMetaText` | `bindPendingCommit(box)` | saveChange(meta) | themes · `ak` |  |  | `mutate-first` |
 | 349 | `renderNarrativeEditor` | `saveSoon('narr.${t.id}')` | dbPut(themes) |  |  |  | `direct-write` `no-log` |
 | 350 | `renderNarrativeEditor` | `bindPendingCommit(ta)` | saveChange(themes) | themes · `log.narrative` |  |  | `mutate-first` |
-| 484 | `downloadDocx` |  |  | system · `log.exportedDocx` |  |  |  |
+| 489 | `downloadDocx` |  |  | system · `log.exportedDocx` |  |  |  |
 
 ## app/js/refi-qda.js (2)
 
 | Line | In | Trigger | Writes | Log entries (category · key) | Undo | Calls | Flags |
 |---|---|---|---|---|---|---|---|
-| 279 | `downloadQdpx` |  |  | system · `log.refiExported` |  |  |  |
-| 292 | `importQdpx` |  | saveChange(codes, themes, docs, segments, ptags, participants) | import · `log.refiImported`<br>journal · `jt.memo` | undo.refiImport |  | `mutate-first` |
+| 280 | `downloadQdpx` |  |  | system · `log.refiExported` |  |  |  |
+| 293 | `importQdpx` |  | saveChange(codes, themes, docs, segments, ptags, participants) | import · `log.refiImported`<br>journal · `jt.memo` | undo.refiImport |  | `mutate-first` |
 
 ## app/js/app.js (6)
 
@@ -137,8 +135,8 @@ Every flag is an exception allowed on purpose (`ALLOWED` in the script; `--rules
 |---|---|---|---|---|---|---|---|
 | 85 | `saveProjectModal` |  | saveChange(meta) | system · `log.setup`<br>familiarisation · `log.meta.…` |  |  |  |
 | 113 | `checkProjectIntegrity` |  | dbReplaceProject | system · `log.integrityRepaired` |  |  | `mutate-first` |
-| 136 | `backupProject` |  | saveChange(meta) |  |  | checkProjectIntegrity |  |
-| 162 | `backupWithoutTexts` |  | saveChange(meta) | system · `log.backupSplit` |  |  |  |
-| 251 | `restoreProject` |  | dbReplaceProject | system · `log.restored` |  |  | `mutate-first` |
-| 294 | `resetProject` |  | dbReplaceProject |  |  |  | `mutate-first` `no-log` |
+| 137 | `backupProject` |  | saveChange(meta) |  |  | checkProjectIntegrity |  |
+| 163 | `backupWithoutTexts` |  | saveChange(meta) | system · `log.backupSplit` |  |  |  |
+| 252 | `restoreProject` |  | dbReplaceProject | system · `log.restored` |  |  | `mutate-first` |
+| 298 | `resetProject` |  | dbReplaceProject |  |  |  | `mutate-first` `no-log` |
 

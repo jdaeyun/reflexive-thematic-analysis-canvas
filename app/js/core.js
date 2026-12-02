@@ -248,7 +248,7 @@ function delegateActions(root, actions, idOf = (el) => null) {
 
 // After a deletion that Undo can reverse: it does not ask first, it says what went and offers Undo
 function undoToast(msg) {
-  showToast(msg, 'info', { action: { label: tr('common.undo'), run: () => performUndo() } });
+  showToast(msg, 'info', { action: { label: tr('common.undo'), run: undoNow } });
 }
 
 // The app's own dialogs, in place of the browser's alert() / confirm() (which block the page, cannot be translated
@@ -447,10 +447,19 @@ async function saveChange(ops, entries = []) {
   const built = [entries].flat().filter(Boolean).map(e => (e.id && e.ts ? e : logEntry(e)));
   const all = [...ops, ...built.map(put => ({ store: 'logs', put }))];
   if (!all.length) return built;
-  await dbCommit(all);
-  applyOps(state, all);
-  if (built.length) updateAuditBadge();
+  const p = dbCommit(all).then(() => { applyOps(state, all); if (built.length) updateAuditBadge(); });
+  savesInFlight.add(p);
+  try { await p; } finally { savesInFlight.delete(p); }
   return built;
+}
+// Saves started but not finished. Restore and Reset wait for them before replacing `state`, so a save of the old
+// project never lands in the new one.
+const savesInFlight = new Set();
+function settleSaves() { return Promise.allSettled([...savesInFlight]); }
+// Is this record (the very object) still in the project? A text field's commit checks it: the record may have been
+// deleted, or the whole project replaced, since the field was drawn; saving then would bring it back.
+function isLive(store, item) {
+  return !!item && Array.isArray(state[store]) && state[store].includes(item);
 }
 // An entry on its own (a journal note, a note on an entry, an export): saveChange with no records
 /** @param {EntryInput} args */
@@ -467,10 +476,20 @@ async function recordLog(args) {
 // backup, export) or the page being hidden. commitFn must update `state` before its first await.
 // saveSoon(key, fn) is a short debounce for writing while typing (long texts); it is flushed the same way.
 const pendingCommits = new Set();
+// Runs every pending commit now; the promise settles when they are stored (await it before reading the project for a
+// backup or an export: the log entries arrive only once stored)
 function flushAllPendingSaves() {
+  const runs = [];
   for (const fn of [...pendingCommits]) {
-    try { fn(); } catch (e) { console.error('pending save', e); }
+    try { runs.push(fn()); } catch (e) { console.error('pending save', e); }
   }
+  return Promise.allSettled(runs);
+}
+// Drops what was typed but not committed, without saving it (Restore and Reset replace the whole project)
+function discardPendingSaves() {
+  for (const { timer } of soonTimers.values()) clearTimeout(timer);
+  soonTimers.clear();
+  pendingCommits.clear();
 }
 function bindPendingCommit(el, commitFn) {
   let dirty = false;
@@ -549,8 +568,12 @@ function commitUndo({ keep = [] } = {}) {
   top.diff = diff;
   delete top.before;
 }
+// Undo from a button or a key: a failure (the browser refused the write) is shown, not left unhandled
+function undoNow() {
+  return performUndo().catch(e => { console.error('undo', e); showToast(String(e?.message || e), 'error'); });
+}
 async function performUndo() {
-  flushAllPendingSaves(); // text typed just before Ctrl+Z is a later edit: keep it
+  await flushAllPendingSaves(); // text typed just before Ctrl+Z is a later edit: keep it
   commitUndo();
   const last = state.undoStack.pop();
   updateUndoButton();

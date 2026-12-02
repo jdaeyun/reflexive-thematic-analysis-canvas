@@ -10,4 +10,4 @@ survey_sjis.csv         Shift_JIS CSV: ID, age group, job, free-text answer
 revision/               interview_P04.docx and interview_P04_corrected.docx (ja/ and en/): import the first, code it,
                         then use "Replace with a corrected version" with the second (names pseudonymised, one
                         transcription error fixed, one line removed). Built by tools/make-revision-samples.cjs
-tutorial/               practice dataset for the 101 tutorial on the website (ja/ and en/): three interviews and a survey
+tutorial/               practice dataset for the tutorial on the website (ja/ and en/): three interviews and a survey

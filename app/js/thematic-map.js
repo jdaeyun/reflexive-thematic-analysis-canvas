@@ -147,21 +147,26 @@ function renderThemeMap() {
     wrap.innerHTML = `<div class="text-xs text-slate-400 p-10 text-center">${escapeHtml(tr('map.empty'))}</div>`;
     return;
   }
-  wrap.innerHTML = svg;
-  const svgEl = wrap.querySelector('svg');
-  svgEl.querySelectorAll('.map-node').forEach(g => {
-    g.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
-      const id = g.dataset.theme;
-      if (mapUi.linkMode) { e.preventDefault(); onMapLinkClick(id); return; }
-      const t = themeById(id);
-      const n = mapLayout().get(id);
-      mapUi.drag = { id, t, startX: e.clientX, startY: e.clientY, x0: n.x, y0: n.y, moved: false };
-      svgEl.setPointerCapture(e.pointerId);
-    });
+  wrap.innerHTML = svg; // the boxes are dragged through listeners on the wrapper (setupMapEvents), which a redraw keeps
+}
+
+// Dragging a box (and its subthemes). The pointer is captured on the wrapper, which stays while the SVG inside it is
+// redrawn at every frame, so a fast drag or a release outside the map still ends the drag.
+function bindMapDrag(wrap) {
+  wrap.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
+    const g = e.target.closest('.map-node');
+    if (!g || e.button > 0) return;
+    const id = g.dataset.theme;
+    if (mapUi.linkMode) { e.preventDefault(); onMapLinkClick(id); return; }
+    const t = themeById(id);
+    const n = mapLayout().get(id);
+    if (!t || !n) return;
+    mapUi.drag = { id, t, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, x0: n.x, y0: n.y, moved: false };
+    try { wrap.setPointerCapture(e.pointerId); } catch (err) { /* the pointer is already gone */ }
   });
-  svgEl.addEventListener('pointermove', (e) => {
+  wrap.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => {
     const d = mapUi.drag;
-    if (!d) return;
+    if (!d || e.pointerId !== d.pointerId) return;
     const dx = e.clientX - d.startX, dy = e.clientY - d.startY;
     if (!d.moved && Math.abs(dx) + Math.abs(dy) < 3) return;
     d.moved = true;
@@ -172,14 +177,20 @@ function renderThemeMap() {
     for (const [s, sx, sy] of d.subStart) { s.mapX = Math.max(0, Math.round(sx + dx)); s.mapY = Math.max(0, Math.round(sy + dy)); }
     if (!d.raf) d.raf = requestAnimationFrame(() => { d.raf = null; renderThemeMap(); });
   });
-  svgEl.addEventListener('pointerup', async () => {
+  const endMapDrag = async (/** @type {PointerEvent} */ e) => {
     const d = mapUi.drag;
+    if (!d || e.pointerId !== d.pointerId) return;
     mapUi.drag = null;
-    if (!d || !d.moved) return;
+    if (d.raf) cancelAnimationFrame(d.raf);
+    if (!d.moved) return;
     renderThemeMap();
-    // a drag moves the boxes in memory as it goes (ARCHITECTURE.md §6); positions are layout: no entry
-    await saveChange(putOps('themes', [d.t, ...(d.subStart || []).map(x => x[0])].map(x => ({ ...x }))));
-  });
+    // a drag moves the boxes in memory as it goes (ARCHITECTURE.md §6); positions are layout: no entry.
+    // Boxes deleted meanwhile are not brought back.
+    const moved = [d.t, ...(d.subStart || []).map(x => x[0])].filter(x => isLive('themes', x));
+    await saveChange(putOps('themes', moved.map(x => ({ ...x }))));
+  };
+  wrap.addEventListener('pointerup', endMapDrag);
+  wrap.addEventListener('pointercancel', endMapDrag); // the browser took the pointer over (e.g. a touch scroll): keep where it got to
 }
 
 async function onMapLinkClick(themeId) {
@@ -269,8 +280,10 @@ function setThemeView(view) {
 }
 
 function setupMapEvents() {
-  // Links open their editor through data-action; boxes keep their pointer handlers (a drag holds state of its own)
-  delegateActions(document.getElementById('themeMapWrap'), { 'map-link': (el, id, e) => openLinkEditor(el.dataset.link, e) });
+  // Links open their editor through data-action; boxes are dragged through listeners on the wrapper
+  const wrap = document.getElementById('themeMapWrap');
+  delegateActions(wrap, { 'map-link': (el, id, e) => openLinkEditor(el.dataset.link, e) });
+  bindMapDrag(wrap);
   document.getElementById('viewBoardBtn').onclick = () => setThemeView('board');
   document.getElementById('viewMapBtn').onclick = () => setThemeView('map');
   document.getElementById('mapLinkBtn').onclick = () => { mapUi.linkMode = !mapUi.linkMode; mapUi.linkFrom = null; renderThemeMap(); };

@@ -181,6 +181,11 @@ renderThemesView();
 - An entry that describes the state **after** its own change (a structure snapshot) reads the projection:
   `takeSnapshot(ops)` = `structureSnapshot(projectAfter(state, ops))` (logic.js).
 - `recordLog(entry)` is `saveChange([], entry)`: an entry with no records (exports, journal notes).
+- Participants made by one batch (a CSV import, detected speakers) are built in memory (`participantBatch()`) and stored
+  with the batch's own `saveChange`.
+- Repair (`referenceRepairOps`) also merges two extracts on the same range, cuts overlapping speaker tags (the later one
+  keeps its range) and clears a theme's parent that is gone, itself, a subtheme or part of a cycle: what Undo or a
+  damaged backup can leave behind.
 - **Exceptions, each listed with its reason in the inventory (§8)**: text fields set the typed text in memory first so a
   re-render right after shows it, then store it with `saveChange`; drafts written while typing (`saveSoon`, `dbPut` /
   `saveMeta`); map drags move boxes in memory as they go; the REFI-QDA import builds inside `state` and is stored in one
@@ -240,7 +245,7 @@ Four stages, each a pull request that keeps every test passing and can be releas
 | 1 | This document, the operations inventory, `CLAUDE.md` as the short form; messages split into `messages-en.js` / `messages-ja.js`; design principles and "what it does not do" on the site | unchanged | done (v0.10.x) |
 | 2 | `logic.js`: pure functions moved out of the views (text diff and offset mapping from revise.js, theme membership and coverage, the undo diff / merge, sanitising, `textToDoc`, `textFingerprint`), plus `checkInvariants(project)`: offsets inside the text, extract text equal to its slice, no overlapping speaker ranges, every id pointing at something that exists, `excludedSegIds` only on the theme's own extracts. Node unit tests and scenario tests (chains of steps with `checkInvariants` after each); the app runs the check at start-up and before a backup | unchanged (adds checks) | done: also fixed overlapping speaker ranges after a correction that spans two speakers (`mapSpeakerRanges`) and coding a range outside the text |
 | 3 | One save path: `saveChange(ops, entries)` (core.js) writes copies and their entries in one transaction, then applies them to `state` (`applyOps`); Undo computed as ops on a copy (`undoOps`, `referenceRepairOps`) and stored the same way; structure snapshots read the state after the change (`projectAfter`); `npm test` runs the inventory in rules mode (flags only where listed with a reason) | same for the user; a refused write changes nothing and leaves no Undo step | done. Ops are built in the handlers (copies), not by separate `op…()` functions in logic.js: a handler's ops are short, and moving them would add a layer without a test that needs it |
-| 4 | Views only draw: `data-action` and one listener per view (coding panel, theme board, map, record, write-up); browser dialogs (`alert` / `confirm` / `prompt`, 33 calls) replaced by the app's own dialog (`askConfirm`, `showNotice`; a deletion that Undo can reverse does not ask first but offers Undo in its message); `PROJECT_FORMAT` with `upgradeProjectData()` and a compatibility fixture; type check (`tsc` over JSDoc); tests in Chromium, Firefox and WebKit in CI | small visible changes (dialogs, Undo in the message after a deletion) | done (v0.11.0). Removing a document still asks: Undo lasts only until the page is closed. Map boxes keep their pointer handlers (a drag holds state of its own) |
+| 4 | Views only draw: `data-action` and one listener per view (coding panel, theme board, map, record, write-up); browser dialogs (`alert` / `confirm` / `prompt`, 33 calls) replaced by the app's own dialog (`askConfirm`, `showNotice`; a deletion that Undo can reverse does not ask first but offers Undo in its message); `PROJECT_FORMAT` with `upgradeProjectData()` and a compatibility fixture; type check (`tsc` over JSDoc); tests in Chromium, Firefox and WebKit in CI | small visible changes (dialogs, Undo in the message after a deletion) | done (v0.11.0). Removing a document still asks: Undo lasts only until the page is closed |
 
 ## 10. Tests and what they guard
 
@@ -257,7 +262,7 @@ Four stages, each a pull request that keeps every test passing and can be releas
 ## 11. Known gaps (after stage 4)
 
 - The allowed exceptions of §6 / §8 (text fields memory first, drafts, drags, the REFI-QDA import built inside `state`).
-- Text fields and drag and drop are still bound per render (bindPendingCommit and drags hold state of their own).
+- Text fields and the theme cards' drop targets are still bound per render (they hold state of their own).
 - The type check is not strict (no `null` checks, DOM elements typed loosely in types/globals.d.ts).
 - Undo lasts until the page is closed (it is kept in memory only).
 
@@ -319,7 +324,12 @@ Renamed from Thematic Analysis Canvas in the v0.1 beta: Restore still accepts ba
   definitions, narratives), uses `bindPendingCommit(el, commitFn)`, not a bare `onchange`. The commit then also runs on
   tab switch, re-render, undo, backup and when the page is hidden, so a saved text never lacks its log entry and text
   typed just before closing the tab is not lost. `commitFn` updates `state` before its first `await` (then stores a copy
-  with `saveChange`) and does nothing when the value did not change. Long texts also write while typing with `saveSoon(key, fn)`.
+  with `saveChange`) and does nothing when the value did not change, or when its record is no longer in the project
+  (`isLive(store, item)`: deleted, or the project replaced, since the field was drawn; saving would bring it back).
+  Long texts also write while typing with `saveSoon(key, fn)` (the same check before writing).
+  `flushAllPendingSaves()` returns a promise: `await` it before reading the project for a backup, an export, Undo or a
+  correction, since log entries arrive only once stored. Restore flushes and then waits for every save already running
+  (`settleSaves()`) before replacing `state`; Reset drops what was typed (`discardPendingSaves()`) and waits the same way.
   A render function that rebuilds editable fields calls `flushAllPendingSaves()` first (see `renderThemeBoard`,
   `renderNarrativeEditor`, `renderSegmentPanel`, `openDocument`). A commit that belongs to one item captures that
   item (e.g. `docNote.dataset.doc`), never "whatever is active now".
@@ -376,7 +386,9 @@ Renamed from Thematic Analysis Canvas in the v0.1 beta: Restore still accepts ba
   arguments); the view's actions table (`THEME_ACTIONS`, `CODING_ACTIONS`, `AUDIT_ACTIONS` …) holds what it does, and
   one listener per view root, set up once in the view's `setup…Events` with `delegateActions(root, actions, idOf)`, runs
   it (buttons on click, fields on change). Do not attach click handlers inside a render. Text fields keep
-  `bindPendingCommit`; drag and drop and the map's boxes stay bound where they are drawn. Events dispatched by code
+  `bindPendingCommit`; drag and drop of codes and participants is delegated on the list (dragstart), theme cards keep
+  their drop targets; map boxes are dragged through listeners on `#themeMapWrap` with the pointer captured there (the SVG
+  is redrawn during a drag). Events dispatched by code
   must bubble (`new Event('change', { bubbles: true })`).
 - Textareas grow with their text up to 60% of the window (`textarea.auto-grow`); after setting a value by code, call
   `growTextarea(el)`.
@@ -445,12 +457,13 @@ Re-run `npm run css` after using a Tailwind class that appears nowhere else. `np
 
 `.github/workflows/pages.yml` publishes site/ together with the app (ta_canvas.html, app/, samples/) and one practice-data
 zip per language on every push to main; pages link to the app as `../ta_canvas.html`. When a change is visible in the
-UI or changes how something works, update BOTH languages of the 101 and the guide, and re-run
+UI or changes how something works, update BOTH languages of the tutorial and the guide, and re-run
 `node tools/site-screenshots.cjs` if screenshots are affected. UI labels quoted on the site must match `I18N` exactly
 (`<span class="ui">`). The site never presents the app as a way to learn reflexive TA or as suited to someone who has not
-studied it: the 101 / 入門 is practice with the app ("not an introduction to the method"), and pages point to Braun &
-Clarke's papers and book (`index.html#read`) for the method. The Japanese pages call the tutorial 入門 (never "101", which few Japanese readers know);
-the file name stays 101.html. Every page has the same nav and footer: Home / 101 (入門) / Guide / RTARG. The app's gear menu links to `{ja,en}/guide.html` (TA_SITE_URL in app.js).
+studied it: the tutorial (チュートリアル, `tutorial.html`) is practice with the app ("not an introduction to the method"), and
+pages point to Braun & Clarke's papers and book (`index.html#read`) for the method. Do not call it "101" or 入門: both read
+as an introduction to the method (until v0.10 it was "101" / 入門 at `101.html`, which now only redirects to tutorial.html).
+Every page has the same nav and footer: Home / Tutorial (チュートリアル) / Guide / RTARG. The app's gear menu links to `{ja,en}/guide.html` (TA_SITE_URL in app.js).
 Version text on the site sits in elements marked `data-ta="version"` / `data-ta="year"`, written by tools/sync-version.mjs:
 mark new occurrences the same way instead of typing a version number.
 

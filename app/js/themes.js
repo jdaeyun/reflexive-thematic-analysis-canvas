@@ -288,6 +288,7 @@ function bindThemeCards(root) {
     const nameEl = one('.theme-name');
     bindPendingCommit(nameEl, async () => {
       const v = nameEl.value.trim();
+      if (!isLive('themes', t)) return; // deleted (or the project replaced) since the card was drawn
       if (!v || v === t.name) { nameEl.value = t.name; return; }
       const from = t.name;
       t.name = v; // a text field: memory first (ARCHITECTURE.md §6)
@@ -299,7 +300,7 @@ function bindThemeCards(root) {
       const box = one(cls);
       bindPendingCommit(box, async () => {
         const v = box.value.trim(), from = t[key] || '';
-        if (v === from) return;
+        if (!isLive('themes', t) || v === from) return;
         t[key] = v; // a text field: memory first (ARCHITECTURE.md §6)
         await saveChange([{ store: 'themes', put: { ...t } }], { category: 'themes', ak, ap: { theme: t.name }, from, to: v });
       });

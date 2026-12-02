@@ -34,6 +34,10 @@ function planRevision(doc, newText, newBlocks) {
     for (const s of state.segments) addW('segments', s, 'memo', tr('revise.w.memo', { text: clip(s.text, 40) }));
     for (const d of state.docs) addW('docs', d, 'note', tr('revise.w.docNote', { doc: d.name }));
     for (const c of state.codes) addW('codes', c, 'description', tr('revise.w.code', { code: c.name }));
+    // names are writing too: an in-vivo code is named with words from the transcript
+    for (const c of state.codes) addW('codes', c, 'name', tr('revise.w.codeName', { code: c.name }));
+    for (const t of state.themes) addW('themes', t, 'name', tr('revise.w.themeName', { theme: t.name }));
+    for (const p of state.participants) addW('participants', p, 'label', tr('revise.w.participant', { label: p.label }));
     for (const t of state.themes) for (const f of ['definition', 'reviewNote', 'narrative']) addW('themes', t, f, tr(`revise.w.theme.${f}`, { theme: t.name }));
     for (const f of ['storyline', 'conclusions', 'dataPrep']) addW('meta', state.meta, f, tr(`revise.w.meta.${f}`));
     for (const l of state.logs) {
@@ -49,14 +53,16 @@ function planRevision(doc, newText, newBlocks) {
 // ---- Apply ----
 // reason: 'pseudonym' | 'transcription' | 'other'; note: free text (optional, required for 'other' by the dialog)
 async function applyRevision(plan, reason, note = '', { replaceInWritings = reason === 'pseudonym' } = {}) {
-  flushAllPendingSaves();
+  await flushAllPendingSaves();
   const pseudo = reason === 'pseudonym';
   const doc = plan.doc;
   const before = { meta: JSON.parse(JSON.stringify(state.meta)) };
   for (const c of COLLECTIONS) before[c] = JSON.parse(JSON.stringify(state[c]));
   if (!pseudo) pushUndo(['undo.revise', { doc: doc.name }], ['docs', 'segments', 'ptags', 'themes']);
   // Only replaced or deleted wording is looked for elsewhere (an insertion removes nothing); longest first
-  const pairs = plan.fragments.filter(f => !f.inserted && [...f.from.trim()].length >= 2).sort((a, b) => b.from.length - a.from.length);
+  // The same trimmed wording as the dialog looked for (planRevision), so what it listed is what gets replaced
+  const pairs = plan.fragments.filter(f => !f.inserted && [...f.from.trim()].length >= 2)
+    .map(f => ({ from: f.from.trim(), to: f.to.trim() })).sort((a, b) => b.from.length - a.from.length);
   const scrub = t => pairs.reduce((acc, f) => acc.split(f.from).join(f.to), t);
 
   // The document
@@ -65,7 +71,7 @@ async function applyRevision(plan, reason, note = '', { replaceInWritings = reas
   // Extracts: moved, re-read from the new text, or removed when their text was deleted. Two extracts that now cover
   // the same range become one (one extract per exact range).
   const lost = new Set(plan.segs.filter(x => x.status === 'lost').map(x => x.seg.id));
-  const byRange = new Map();
+  const byRange = new Map(), mergedInto = new Map();
   for (const x of plan.segs) {
     if (lost.has(x.seg.id)) continue;
     Object.assign(x.seg, { s: x.s, e: x.e, text: x.text });
@@ -75,9 +81,12 @@ async function applyRevision(plan, reason, note = '', { replaceInWritings = reas
       other.memo = [other.memo, x.seg.memo].filter(Boolean).join('\n');
       other.key = other.key || x.seg.key;
       lost.add(x.seg.id);
+      mergedInto.set(x.seg.id, other.id);
     } else byRange.set(key, x.seg);
   }
   state.segments = state.segments.filter(s => !lost.has(s.id));
+  // a theme that left out an extract now merged into another leaves that one out (as resizeSegment does)
+  for (const t of state.themes) if ((t.excludedSegIds || []).some(id => mergedInto.has(id))) t.excludedSegIds = [...new Set(t.excludedSegIds.map(id => mergedInto.get(id) || id))];
   // Speaker tags follow the same mapping; where a replacement spans two speakers, mapSpeakerRanges (logic.js) keeps them
   // from overlapping. A tag left empty is removed.
   const kept = new Set(plan.ptags.map(x => x.pt.id));
@@ -90,7 +99,14 @@ async function applyRevision(plan, reason, note = '', { replaceInWritings = reas
       if (QUOTING_LOGS.has(l.ak)) for (const f of ['detail', 'from', 'to']) if (typeof l[f] === 'string') l[f] = scrub(l[f]);
       if (l.ctx) for (const k of ['extract', 'quote']) if (l.ctx[k] && typeof l.ctx[k].text === 'string') l.ctx[k].text = scrub(l.ctx[k].text);
     }
-    if (replaceInWritings) for (const w of plan.writings) w.item[w.field] = scrub(w.item[w.field]);
+    if (replaceInWritings) {
+      for (const w of plan.writings) w.item[w.field] = scrub(w.item[w.field]);
+      // names quoted in the record (a code or participant renamed above appears in older entries too)
+      for (const l of state.logs) {
+        for (const f of ['from', 'to']) if (typeof l[f] === 'string') l[f] = scrub(l[f]);
+        if (l.ap) for (const [k, v] of Object.entries(l.ap)) if (typeof v === 'string') l.ap[k] = scrub(v);
+      }
+    }
   }
   repairReferences();
   if (!pseudo) commitUndo();

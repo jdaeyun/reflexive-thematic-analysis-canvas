@@ -233,30 +233,46 @@ async function importFiles(fileList) {
   if (added) showToast(tr('imp.done', { n: added }), 'success');
 }
 
-async function addDocument({ name, kind, encoding, text, blocks, ptags = [] }) {
+// participants: records made or updated by this import (participantBatch), stored in the same transaction
+async function addDocument({ name, kind, encoding, text, blocks, ptags = [], participants = [] }) {
   const doc = { id: uid('doc'), name, kind, encoding, text, blocks, defaultParticipantId: null, note: '', createdAt: Date.now() };
-  await saveChange([{ store: 'docs', put: doc }, ...putOps('ptags', ptags.map(p => ({ ...p, docId: doc.id })))],
+  await saveChange([...putOps('participants', participants), { store: 'docs', put: doc }, ...putOps('ptags', ptags.map(p => ({ ...p, docId: doc.id })))],
     { category: 'import', ak: 'log.imported', ap: { doc: name }, dk: 'log.d.imported', dp: { kind: kind.toUpperCase(), enc: encoding, chars: text.length, n: blocks.length } });
   state.activeDocId = doc.id;
   renderAll();
   return doc;
 }
 
-// Find or create a participant by its label
-async function ensureParticipant(label, attributes = {}) {
-  // A participant made or updated as part of an import or of tagging (which is logged), so no entry of its own
-  const next = participantRecord(label, attributes);
-  await saveChange([{ store: 'participants', put: next }]);
-  return state.participants.find(x => x.id === next.id);
-}
-// The participant with this label as it would be with these attributes (a copy; a new one if there is none)
-function participantRecord(label, attributes = {}) {
+// The participant with this label as it would be with these attributes (a copy; a new one if there is none).
+// newBefore: participants made earlier in the same batch, not yet in `state` (for the next colour)
+function participantRecord(label, attributes = {}, newBefore = 0) {
   const clean = String(label).trim();
   const cur = state.participants.find(x => x.label === clean);
   const next = cur ? { ...cur, attributes: { ...cur.attributes } }
-    : { id: uid('par'), label: clean, role: INTERVIEWER_LABEL.test(clean) ? 'interviewer' : 'participant', attributes: {}, color: PARTICIPANT_COLORS[state.participants.length % PARTICIPANT_COLORS.length], createdAt: Date.now() };
+    : { id: uid('par'), label: clean, role: INTERVIEWER_LABEL.test(clean) ? 'interviewer' : 'participant', attributes: {}, color: PARTICIPANT_COLORS[(state.participants.length + newBefore) % PARTICIPANT_COLORS.length], createdAt: Date.now() };
   for (const [k, v] of Object.entries(attributes)) if (v !== '' && v != null) next.attributes[k] = v;
   return next;
+}
+
+// Participants for one batch (a CSV import, detected speakers): each label looked up or made once, in memory; the
+// records are stored with the batch's own saveChange (one transaction, nothing left behind if it is not stored)
+function participantBatch() {
+  const byLabel = new Map();
+  let made = 0;
+  return {
+    get(label, attributes = {}) {
+      const clean = String(label).trim();
+      let p = byLabel.get(clean);
+      if (!p) {
+        p = participantRecord(clean, {}, made);
+        if (!state.participants.some(x => x.id === p.id)) made++;
+        byLabel.set(clean, p);
+      }
+      for (const [k, v] of Object.entries(attributes)) if (v !== '' && v != null) p.attributes[k] = v;
+      return p;
+    },
+    records: () => [...byLabel.values()]
+  };
 }
 
 // ========================================================
@@ -266,7 +282,7 @@ function participantRecord(label, attributes = {}) {
 // used to read a corrected version of a CSV document with the same column choices
 function openCsvImportDialog(filename, text, encoding, { buildOnly = false } = {}) {
   return new Promise((resolve) => {
-    const parsed = Papa.parse(text.replace(/^﻿/, ''), { skipEmptyLines: 'greedy' });
+    const parsed = Papa.parse(text.replace(/^\uFEFF/, ''), { skipEmptyLines: 'greedy' });
     const rows = parsed.data;
     if (!rows.length || rows.length < 2) { showToast(tr('csv.needRows', { file: filename }), 'error'); resolve(); return; }
     const header = rows[0].map((h, i) => String(h || '').trim() || tr('csv.column', { n: i + 1 }));
@@ -292,10 +308,20 @@ function openCsvImportDialog(filename, text, encoding, { buildOnly = false } = {
         <td class="py-1.5 text-center"><input type="radio" name="csvIdCol" value="-1" ${idGuess < 0 ? 'checked' : ''}></td><td></td><td></td></tr>`;
     modal.classList.remove('hidden');
 
-    const close = () => { modal.classList.add('hidden'); okBtn.onclick = null; cancelBtn.onclick = null; resolve(); };
     const okBtn = document.getElementById('csvImportOk');
     const cancelBtn = document.getElementById('csvImportCancel');
-    cancelBtn.onclick = close;
+    // Settles once, however the dialog closes (Cancel, Esc, or the import): the next file of a multi-file import waits for it
+    let settled = false, importing = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      observer.disconnect();
+      okBtn.onclick = null; cancelBtn.onclick = null;
+      resolve(value);
+    };
+    const observer = new MutationObserver(() => { if (modal.classList.contains('hidden') && !importing) finish(undefined); });
+    observer.observe(modal, { attributes: true, attributeFilter: ['class'] });
+    cancelBtn.onclick = () => modal.classList.add('hidden');
     okBtn.onclick = async () => {
       const idCol = Number((modal.querySelector('input[name="csvIdCol"]:checked') || {}).value ?? -1);
       const textCols = [...modal.querySelectorAll('.csv-text:checked')].map(x => Number(x.value));
@@ -303,6 +329,7 @@ function openCsvImportDialog(filename, text, encoding, { buildOnly = false } = {
       if (!textCols.length) { await showNotice(tr('csv.needTextCol')); return; }
       let fullText = '';
       const blocks = [], ptags = [];
+      const people = participantBatch();
       for (let r = 0; r < data.length; r++) {
         const row = data[r];
         const label = idCol >= 0 && String(row[idCol] || '').trim() ? String(row[idCol]).trim() : tr('csv.row', { n: r + 1 });
@@ -310,7 +337,7 @@ function openCsvImportDialog(filename, text, encoding, { buildOnly = false } = {
         for (const ci of attrCols) attrs[header[ci]] = String(row[ci] ?? '').trim();
         const cells = textCols.map(ci => ({ ci, v: String(row[ci] ?? '').replace(/\r\n?/g, '\n').replace(/\n+/g, ' ').trim() })).filter(x => x.v);
         if (!cells.length) continue;
-        const part = buildOnly ? { id: null } : await ensureParticipant(label, attrs);
+        const part = buildOnly ? { id: null } : people.get(label, attrs);
         for (const { ci, v } of cells) {
           if (fullText) fullText += '\n';
           const s = fullText.length;
@@ -320,12 +347,13 @@ function openCsvImportDialog(filename, text, encoding, { buildOnly = false } = {
         }
       }
       if (!fullText) { await showNotice(tr('csv.empty')); return; }
+      importing = true;
       modal.classList.add('hidden');
-      if (buildOnly) { okBtn.onclick = null; cancelBtn.onclick = null; resolve({ text: fullText, blocks, encoding }); return; }
-      await addDocument({ name: filename, kind: 'csv', encoding, text: fullText, blocks, ptags });
-      showToast(tr('csv.done', { file: filename, n: blocks.length }), 'success');
-      okBtn.onclick = null; cancelBtn.onclick = null;
-      resolve();
+      if (buildOnly) { finish({ text: fullText, blocks, encoding }); return; }
+      try {
+        await addDocument({ name: filename, kind: 'csv', encoding, text: fullText, blocks, ptags, participants: people.records() });
+        showToast(tr('csv.done', { file: filename, n: blocks.length }), 'success');
+      } finally { finish(undefined); }
     };
   });
 }

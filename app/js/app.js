@@ -123,7 +123,8 @@ async function checkProjectIntegrity({ repair = false } = {}) {
     problems = checkInvariants(state);
     // the entry goes into the same write as the repaired project
     if (problems.length < n) state.logs.push(logEntry({ category: 'system', ak: 'log.integrityRepaired', ap: { n: n - problems.length } }));
-    try { await dbReplaceProject(state, state.meta); } catch (e) { console.error('integrity repair', e); }
+    // written only when something was repaired (otherwise the stored project is left as it is)
+    if (problems.length < n) { try { await dbReplaceProject(state, state.meta); } catch (e) { console.error('integrity repair', e); } }
     updateAuditBadge();
   }
   if (problems.length) {
@@ -134,7 +135,7 @@ async function checkProjectIntegrity({ repair = false } = {}) {
 }
 
 async function backupProject() {
-  flushAllPendingSaves(); // the backup includes what was typed a moment ago
+  await flushAllPendingSaves(); // the backup includes what was typed a moment ago, with its log entry
   await checkProjectIntegrity(); // reported, never blocking: a backup is most useful exactly when something is wrong
   const meta = { ...state.meta, lastBackupAt: Date.now() }; // in the backup too: a restored project shows when that copy was made
   const payload = { app: 'reflexive-thematic-analysis-canvas', format: PROJECT_FORMAT, appVersion: window.TA_CANVAS?.version || '', exportedAt: new Date().toISOString(), exportedBy: state.researcherId || '', meta };
@@ -161,7 +162,7 @@ function stripLogQuotes(l) {
 }
 async function backupWithoutTexts() {
   if (!await askConfirm(tr('backupSplit.confirm'))) return;
-  flushAllPendingSaves();
+  await flushAllPendingSaves();
   const meta = { ...state.meta, lastBackupAt: Date.now() };
   const stamp = new Date().toISOString().slice(0, 10);
   const base = { format: PROJECT_FORMAT, appVersion: window.TA_CANVAS?.version || '', exportedAt: new Date().toISOString(), exportedBy: state.researcherId || '' };
@@ -261,7 +262,10 @@ async function restoreProject(file) {
     data = await reconnectTexts(data);
     if (!data) return;
   }
-  flushAllPendingSaves();
+  // What was typed in the open project is stored first (kept if the restore fails), and no save of it may land in the
+  // restored project: wait for every save already running
+  await flushAllPendingSaves();
+  await settleSaves();
   const clean = sanitizeProjectData(data);
   // Keep the open project: if writing the backup fails, nothing in the browser changes (one transaction) and
   // the project in memory is put back as well.
@@ -294,7 +298,8 @@ async function restoreProject(file) {
 async function resetProject() {
   if (!await askConfirm(tr('reset.confirm1'), { danger: true })) return;
   if (!await askConfirm(tr('reset.confirm2'), { ok: tr('ask.delete'), danger: true })) return;
-  flushAllPendingSaves();
+  discardPendingSaves(); // the project is emptied: nothing typed in it is kept
+  await settleSaves();
   const meta = defaultMeta();
   try {
     await dbReplaceProject({}, meta);
@@ -331,14 +336,15 @@ function setupColumnResize() {
       h.setPointerCapture(e.pointerId);
       h.classList.add('dragging'); document.body.classList.add('col-resizing');
       const move = (/** @type {PointerEvent} */ ev) => applyLeftWidth(startW + ev.clientX - startX);
-      const up = (ev) => {
-        h.releasePointerCapture(e.pointerId);
-        h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up);
+      const up = (/** @type {PointerEvent} */ ev) => {
+        try { h.releasePointerCapture(e.pointerId); } catch (err) { /* already released */ }
+        h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
         h.classList.remove('dragging'); document.body.classList.remove('col-resizing');
-        const w = applyLeftWidth(startW + ev.clientX - startX);
+        // a cancelled drag (the browser took the pointer) keeps the width it had reached
+        const w = ev.type === 'pointercancel' ? Math.round(col.getBoundingClientRect().width) : applyLeftWidth(startW + ev.clientX - startX);
         lsSet('ta_left_w', w);
       };
-      h.addEventListener('pointermove', move); h.addEventListener('pointerup', up);
+      h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
     });
     h.addEventListener('dblclick', () => {
       applyLeftWidth(LEFT_W.def);
@@ -361,7 +367,9 @@ function watchOtherTabs() {
   const ch = new BroadcastChannel(`ta-tabs-${TA_DB_NAME}`);
   const me = uid('tab');
   const others = new Map(); // tab id → when it was last heard from
-  const BEAT = 10000, GONE = 25000; // a tab that has said nothing for GONE ms is taken as closed (its “bye” can be lost)
+  // A tab that has said nothing for GONE ms is taken as closed (its “bye” can be lost). Browsers slow timers in
+  // background tabs to about once a minute, so GONE stays well above that
+  const BEAT = 10000, GONE = 150000;
   let dismissed = false;
   const refresh = () => {
     const now = Date.now();
@@ -385,6 +393,7 @@ function watchOtherTabs() {
   window.addEventListener('beforeunload', () => send('bye'));
   window.addEventListener('pagehide', () => send('bye'));
   window.addEventListener('pageshow', (e) => { if (e.persisted) send('hello'); }); // back from the browser's page cache
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { send('present'); refresh(); } });
   document.getElementById('multiTabDismissBtn').onclick = () => { dismissed = true; refresh(); };
 }
 
@@ -500,7 +509,7 @@ function setupShellEvents() {
   document.getElementById('restoreBtn').onclick = () => document.getElementById('restoreInput').click();
   document.getElementById('restoreInput').onchange = async (e) => { if (e.target.files[0]) await restoreProject(e.target.files[0]); e.target.value = ''; };
   document.getElementById('resetBtn').onclick = resetProject;
-  document.getElementById('undoBtn').onclick = performUndo;
+  document.getElementById('undoBtn').onclick = undoNow;
   const menuBtn = document.getElementById('menuBtn'), menu = document.getElementById('menuDropdown');
   menuBtn.onclick = (e) => { e.stopPropagation(); menu.classList.toggle('hidden'); };
   document.addEventListener('click', () => menu.classList.add('hidden'));
@@ -557,7 +566,8 @@ function setupShellEvents() {
   document.addEventListener('keydown', trapTab);
   document.addEventListener('keydown', (e) => {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); performUndo(); }
+    // Ctrl/⌘+Z only: Ctrl+Shift+Z (redo elsewhere) does nothing here rather than undo
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); undoNow(); }
     if (e.key === 'Escape') {
       // Only the topmost dialog closes; one with unsaved edits asks first
       const open = [...document.querySelectorAll('.ta-modal:not(.hidden)')];

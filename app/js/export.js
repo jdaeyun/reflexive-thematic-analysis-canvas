@@ -255,7 +255,7 @@ function specToMarkdown(spec, L = tableLang()) {
 }
 function rowsToCsv(headers, rows) {
   const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  return '﻿' + [headers, ...rows].map(r => r.map(q).join(',')).join('\r\n');
+  return '\uFEFF' + [headers, ...rows].map(r => r.map(q).join(',')).join('\r\n');
 }
 
 function renderExportView() {
@@ -346,8 +346,9 @@ function renderNarrativeEditor() {
     ta.dataset.caret = String(ta.value.length); // where “Insert” puts an extract: the last caret position
     const remember = () => { ta.dataset.caret = String(ta.selectionStart ?? ta.value.length); };
     ['keyup', 'click', 'blur', 'input'].forEach(ev => ta.addEventListener(ev, remember));
-    ta.addEventListener('input', () => { t.narrative = ta.value; saveSoon(`narr.${t.id}`, () => dbPut('themes', t)); });
+    ta.addEventListener('input', () => { t.narrative = ta.value; saveSoon(`narr.${t.id}`, () => isLive('themes', t) && dbPut('themes', t)); });
     bindPendingCommit(ta, async () => {
+      if (!isLive('themes', t)) return; // deleted (or the project replaced) since the editor was drawn
       t.narrative = ta.value; // a text field: memory first (ARCHITECTURE.md §6)
       const changed = (t.narrative || '') !== logged;
       logged = t.narrative || '';
@@ -361,7 +362,7 @@ function insertExtractInNarrative(sec, segId) {
   const seg = state.segments.find(s => s.id === segId);
   const ta = sec?.querySelector('.narr-text');
   if (!seg || !ta) return;
-  const quote = extractCite(seg, LANG);
+  const quote = extractCite(seg, tableLang()); // in the language of the write-up, not of the interface
   const caret = Math.min(Number(ta.dataset.caret ?? ta.value.length), ta.value.length);
   const before = ta.value.slice(0, caret), after = ta.value.slice(caret);
   const pad = before && !/\s$/.test(before) ? ' ' : '';
@@ -426,6 +427,7 @@ function narrativeBlocks(opts) {
 }
 
 async function copyCurrentTable() {
+  await flushAllPendingSaves(); // what was typed a moment ago, with its log entry
   if (state.exportTable === 'narrative') {
     const blocks = narrativeBlocks(exportOptions());
     const html = blocks.filter(b => b.type !== 'figure').map(b => b.type === 'p' ? `<p>${escapeHtml(b.text).replace(/\n/g, '<br>')}</p>` : `<${b.type}>${escapeHtml(b.text)}</${b.type}>`).join('');
@@ -454,19 +456,22 @@ async function copyCurrentTable() {
   }
 }
 
-function downloadMarkdown() {
+async function downloadMarkdown() {
+  await flushAllPendingSaves();
   const opts = exportOptions();
   const narr = narrativeBlocks(opts).map(b => b.type === 'figure' ? `*${b.text} — ${tr('narr.figureMd', {}, opts.lang)}*` : b.type === 'h1' ? `## ${b.text}` : b.type === 'h2' ? `### ${b.text}` : b.type === 'h3' ? `#### ${b.text}` : (b.muted ? `*${b.text}*` : b.text)).join('\n\n');
   const md = `# ${state.meta.name || tr('exp.docTitle', {}, opts.lang)}\n\n${narr}\n\n## ${tr('exp.supporting', {}, opts.lang)}\n\n` + includedTables(opts).map(id => specToMarkdown(getTableSpec(id, opts), opts.lang)).join('');
   downloadBlob(new Blob([md], { type: 'text/markdown;charset=utf-8' }), `${safeFileStem()}_writeup.md`);
 }
-function downloadCurrentCsv() {
+async function downloadCurrentCsv() {
+  await flushAllPendingSaves();
   if (state.exportTable === 'narrative') return;
   const spec = getTableSpec(state.exportTable);
   downloadBlob(new Blob([rowsToCsv(spec.headers, spec.rows)], { type: 'text/csv;charset=utf-8' }), `${safeFileStem()}_${state.exportTable}.csv`);
 }
 // Long format: one row per extract × code, for re-analysis in R / Excel
-function downloadExtractsCsv() {
+async function downloadExtractsCsv() {
+  await flushAllPendingSaves();
   const L = tableLang();
   const headers = ['csv.document', 'csv.participant', 'csv.code', 'csv.themes', 'csv.extract', 'csv.key', 'csv.memo', 'csv.start', 'csv.end', 'csv.codedBy', 'csv.codedAt'].map(k => tr(k, {}, L));
   const rows = [];
@@ -482,6 +487,7 @@ function downloadExtractsCsv() {
 }
 
 async function downloadDocx() {
+  await flushAllPendingSaves(); // what was typed a moment ago, with its log entry
   if (typeof docx === 'undefined') { await showNotice(tr('err.docxLib')); return; }
   const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, BorderStyle, PageOrientation, HeadingLevel } = docx;
   const opts = exportOptions();
@@ -538,7 +544,9 @@ async function downloadDocx() {
 }
 
 function setupExportEvents() {
-  delegateActions(document.getElementById('exportNav'), { 'exp-nav': el => { state.exportTable = el.dataset.t; renderExportView(); } });
+  delegateActions(document.getElementById('exportNav'), {
+    'exp-nav': async el => { await flushAllPendingSaves(); state.exportTable = el.dataset.t; renderExportView(); } // the record shown includes the latest entries
+  });
   delegateActions(document.getElementById('exportPreview'), { 'narr-insert': el => insertExtractInNarrative(el.closest('.narr-section'), el.dataset.seg) });
   document.getElementById('copyTableBtn').onclick = copyCurrentTable;
   document.getElementById('mdBtn').onclick = downloadMarkdown;
