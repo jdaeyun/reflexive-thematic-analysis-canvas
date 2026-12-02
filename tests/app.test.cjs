@@ -741,12 +741,13 @@ test('a theme card starts from its central organising concept', async () => {
 
 async function splitBackup(page) {
   return page.evaluate(async () => {
-    const files = {};
+    const blobs = {};
     const orig = downloadBlob;
-    downloadBlob = async (blob, name) => { files[name.replace(/^.*_(analysis|texts)\.json$/, '$1')] = await blob.text(); };
+    downloadBlob = (blob, name) => { blobs[name.replace(/^.*_(analysis|texts)\.json$/, '$1')] = blob; };
     await backupWithoutTexts();
-    await new Promise(r => setTimeout(r, 50));
     downloadBlob = orig;
+    const files = {};
+    for (const [k, b] of Object.entries(blobs)) files[k] = await b.text();
     return files;
   });
 }
@@ -1164,7 +1165,7 @@ test('a backup from v0.10 (project format 1, tests/fixtures) restores with every
   assert.ok(r.snap >= 1);
   assert.ok(r.restored);
   // and a backup made now says its format
-  const now = await page.evaluate(async () => { let out = null; const o = downloadBlob; downloadBlob = async b => { out = await b.text(); }; await backupProject(); downloadBlob = o; return JSON.parse(out); });
+  const now = await page.evaluate(async () => { let blob = null; const o = downloadBlob; downloadBlob = b => { blob = b; }; await backupProject(); downloadBlob = o; return JSON.parse(await blob.text()); });
   assert.equal(now.format, await page.evaluate(() => PROJECT_FORMAT));
   await close();
 });
@@ -1194,10 +1195,10 @@ test('a backup made right after typing includes the text and its log entry', asy
   await page.click('.theme-details[data-k="def"] summary');
   await page.fill('.theme-def', 'A definition typed just now');
   const b = await page.evaluate(async () => {
-    let out = null; const o = downloadBlob; downloadBlob = async x => { out = await x.text(); };
+    let blob = null; const o = downloadBlob; downloadBlob = x => { blob = x; };
     await backupProject(); downloadBlob = o;
     document.getElementById('notePrompt').classList.add('hidden');
-    return JSON.parse(out);
+    return JSON.parse(await blob.text());
   });
   assert.equal(b.themes[0].definition, 'A definition typed just now');
   assert.ok(b.logs.some(l => l.ak === 'log.definition'), 'the entry is in the backup');
