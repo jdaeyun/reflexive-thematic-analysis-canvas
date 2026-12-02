@@ -139,6 +139,6 @@ Every flag is an exception allowed on purpose (`ALLOWED` in the script; `--rules
 | 113 | `checkProjectIntegrity` |  | dbReplaceProject | system · `log.integrityRepaired` |  |  | `mutate-first` |
 | 136 | `backupProject` |  | saveChange(meta) |  |  | checkProjectIntegrity |  |
 | 162 | `backupWithoutTexts` |  | saveChange(meta) | system · `log.backupSplit` |  |  |  |
-| 250 | `restoreProject` |  | dbReplaceProject | system · `log.restored` |  |  | `mutate-first` |
-| 293 | `resetProject` |  | dbReplaceProject |  |  |  | `mutate-first` `no-log` |
+| 251 | `restoreProject` |  | dbReplaceProject | system · `log.restored` |  |  | `mutate-first` |
+| 294 | `resetProject` |  | dbReplaceProject |  |  |  | `mutate-first` `no-log` |
 
