@@ -949,3 +949,13 @@ test('a CSV document is corrected with the same column choices, keeping its spea
   assert.ok(r.blocks[0].startsWith('R1'));
   await close();
 });
+
+test('every message exists in both languages', async () => {
+  const { page, close } = await openApp();
+  const r = await page.evaluate(() => {
+    const en = Object.keys(I18N.en), ja = Object.keys(I18N.ja);
+    return { onlyEn: en.filter(k => !(k in I18N.ja)), onlyJa: ja.filter(k => !(k in I18N.en)) };
+  });
+  assert.deepEqual(r, { onlyEn: [], onlyJa: [] });
+  await close();
+});

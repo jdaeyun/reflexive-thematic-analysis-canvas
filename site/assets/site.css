@@ -222,3 +222,11 @@ details.faq p:last-child { margin-bottom: 0.3rem; }
 .rtarg .rtarg-legend { width: auto; }
 .rtarg blockquote { margin: 1rem 0 1.4rem; padding: 0.6rem 1rem; border-left: 3px solid var(--border); color: var(--muted); font-size: 0.93rem; }
 .rtarg tr:target td { background: var(--surface-2); }
+
+/* Landing: design principles and what the app does not do */
+.principles { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: 0.8rem; }
+.principles li { padding-left: 1rem; border-left: 3px solid var(--accent); }
+.not-do-title { margin-top: 1.8rem; font-size: 1.1rem; }
+.not-do { list-style: none; padding: 0; margin: 0.6rem 0 0; display: grid; gap: 0.35rem; }
+.not-do li { position: relative; padding-left: 1.5rem; }
+.not-do li::before { content: "✕"; position: absolute; left: 0.2rem; color: var(--muted); font-size: 0.85em; top: 0.15em; }
