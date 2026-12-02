@@ -229,6 +229,22 @@ function showToast(msg, kind = 'info', { action = null } = {}) {
   setTimeout(() => el.remove(), ms + 400);
 }
 
+// Views only draw: an element that does something carries data-action="name", and one listener per view root (set up
+// once, in the view's setup…Events) calls actions[name](el, id, event); id = idOf(el), e.g. the theme card it is in.
+// Buttons act on click, fields (select / input) on change. Text fields keep bindPendingCommit; drag and drop stays bound.
+function delegateActions(root, actions, idOf = () => null) {
+  if (!root) return;
+  for (const type of ['click', 'change']) {
+    root.addEventListener(type, (e) => {
+      const el = e.target.closest('[data-action]');
+      if (!el || !root.contains(el) || el.disabled) return;
+      const fn = actions[el.dataset.action];
+      if (!fn || (type === 'change') !== /^(SELECT|INPUT|TEXTAREA)$/.test(el.tagName)) return;
+      Promise.resolve(fn(el, idOf(el), e)).catch(err => { console.error(err); showToast(String(err?.message || err), 'error'); });
+    });
+  }
+}
+
 // After a deletion that Undo can reverse: it does not ask first, it says what went and offers Undo
 function undoToast(msg) {
   showToast(msg, 'info', { action: { label: tr('common.undo'), run: () => performUndo() } });

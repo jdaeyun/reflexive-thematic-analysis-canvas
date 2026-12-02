@@ -247,7 +247,7 @@ test('setting a theme to defined without a definition is allowed and shows a gen
     switchTab('themes');
     const sel = document.querySelector('.theme-card .theme-status');
     sel.value = 'defined';
-    sel.dispatchEvent(new Event('change'));
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
     await new Promise(res => setTimeout(res, 50));
     return { status: state.themes[0].status, hint: document.querySelector('.theme-card').textContent.includes(tr('hint.noDefinition')), phaseInOption: [...sel.options].some(o => /\(/.test(o.textContent)) };
   });
@@ -750,7 +750,7 @@ test('a backup without texts keeps no document text or quoted extract, and resto
     const dt = new DataTransfer();
     dt.items.add(new File([files.texts], 'x_texts.json'));
     input.files = dt.files;
-    input.dispatchEvent(new Event('change'));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
     await new Promise(r => setTimeout(r, 100));
     const okAfter = document.getElementById('reconnectOk').disabled;
     document.getElementById('reconnectOk').click();
@@ -781,7 +781,7 @@ test('a backup without texts also reconnects to the original .txt file, whatever
     const dt = new DataTransfer();
     dt.items.add(new File(['P1: I felt alone at first.\nP2: Nobody listened.'], 'renamed.txt', { type: 'text/plain' }));
     input.files = dt.files;
-    input.dispatchEvent(new Event('change'));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
     await new Promise(r => setTimeout(r, 100));
     document.getElementById('reconnectOk').click();
     await p;
@@ -957,7 +957,7 @@ test('a CSV document is corrected with the same column choices, keeping its spea
     await q;
     await new Promise(x => setTimeout(x, 100));
     document.querySelector('input[name="reviseReason"][value="pseudonym"]').checked = true;
-    document.querySelector('input[name="reviseReason"][value="pseudonym"]').dispatchEvent(new Event('change'));
+    document.querySelector('input[name="reviseReason"][value="pseudonym"]').dispatchEvent(new Event('change', { bubbles: true }));
     document.getElementById('reviseOk').click();
     await new Promise(x => setTimeout(x, 300));
     const d = state.docs[0];
@@ -1050,7 +1050,7 @@ test('a status change records the structure as it is after the change', async ()
     renderThemesView();
     const sel = document.querySelector(`.theme-card[data-theme="${themeId}"] .theme-status`);
     sel.value = 'defined';
-    sel.dispatchEvent(new Event('change'));
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
     await new Promise(r => setTimeout(r, 300));
     const e = state.logs.filter(l => l.ak === 'log.statusChanged').pop();
     return e?.snapshot?.themes.find(t => t.id === themeId)?.status;
@@ -1089,5 +1089,36 @@ test('the app asks with its own dialog: Esc or Cancel is no, OK is yes; a deleti
   assert.equal(r.a2, true);
   assert.equal(r.askedOnDelete, 0);
   assert.equal(r.back, true);
+  await close();
+});
+
+test('buttons work through data-action after re-renders (clicks on the real elements)', async () => {
+  const { page, errors, close } = await openApp();
+  const ids = await seed(page);
+  await page.evaluate(() => { switchTab('code'); renderAll(); });
+  // document list → open; code list with a selection → code it; extract panel ★
+  await page.click(`.doc-item[data-doc="${ids.docId}"]`);
+  await page.evaluate(({ docId }) => { state.pendingSel = { docId, s: 58, e: 77, text: 'P2: Nobody listened' }; renderAll(); }, ids);
+  await page.click(`.code-item[data-code="${ids.a}"] .code-row`);
+  await page.waitForFunction(() => state.segments.length === 3);
+  await page.evaluate(() => { state.activeSegId = state.segments.find(s => s.s === 58).id; renderSegmentPanel(); });
+  await page.click('#segKey');
+  await page.waitForFunction(() => state.segments.find(s => s.s === 58).key === true);
+  // theme board: add a subtheme, open its extracts; record: add a note to an entry
+  const tid = await page.evaluate(async ({ a }) => {
+    await createTheme('Alone');
+    document.getElementById('notePrompt').classList.add('hidden');
+    await addCodeToTheme(a, state.themes[0].id, null);
+    switchTab('themes');
+    return state.themes[0].id;
+  }, ids);
+  await page.click(`.theme-card[data-theme="${tid}"] [data-action="theme-add-sub"]`);
+  await page.waitForFunction(t => state.themes.some(x => x.parentId === t), tid);
+  await page.click(`.theme-card[data-theme="${tid}"] [data-action="theme-toggle-extracts"]`);
+  assert.equal(await page.evaluate(t => state.openThemeExtracts.has(t), tid), true);
+  await page.evaluate(() => { document.getElementById('notePrompt').classList.add('hidden'); switchTab('audit'); });
+  await page.click('#auditTimeline [data-action="log-note"]');
+  assert.ok(await page.evaluate(() => !!journalDraft.linkedLogId));
+  assert.deepEqual(errors, []);
   await close();
 });

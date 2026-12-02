@@ -18,13 +18,12 @@ function renderDocList() {
   el.innerHTML = state.docs.map(d => {
     const n = state.segments.filter(s => s.docId === d.id).length;
     const active = d.id === state.activeDocId;
-    return `<button data-doc="${d.id}" class="doc-item w-full text-left px-2 py-1.5 rounded-md flex items-center space-x-2 text-xs cursor-pointer ${active ? 'bg-indigo-50 text-indigo-800 font-semibold border border-indigo-200' : 'hover:bg-slate-50 text-slate-700 border border-transparent'}">
+    return `<button type="button" data-action="doc-open" data-doc="${d.id}" class="doc-item w-full text-left px-2 py-1.5 rounded-md flex items-center space-x-2 text-xs cursor-pointer ${active ? 'bg-indigo-50 text-indigo-800 font-semibold border border-indigo-200' : 'hover:bg-slate-50 text-slate-700 border border-transparent'}">
       <i class="ph ${icon[d.kind] || 'ph-file'} text-sm shrink-0"></i>
       <span class="truncate flex-1" title="${escapeHtml(d.name)}">${escapeHtml(d.name)}</span>
       <span class="text-[10px] text-slate-400 shrink-0" title="${escapeHtml(tr('docs.codedExtracts'))}">${n}</span>
     </button>`;
   }).join('');
-  el.querySelectorAll('.doc-item').forEach(b => b.onclick = () => openDocument(b.dataset.doc));
 }
 
 function openDocument(docId, flashSegId = null) {
@@ -69,17 +68,11 @@ function renderParticipantList() {
       <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${p.color}"></span>
       <span class="truncate flex-1 font-medium ${p.role === 'interviewer' ? 'text-slate-400' : 'text-slate-700'}">${escapeHtml(p.label)}${p.role === 'interviewer' ? ` <span class="text-[9px] font-bold uppercase text-slate-400 border border-slate-200 rounded px-1">${escapeHtml(tr('par.interviewer'))}</span>` : ''}</span>
       <span class="text-[10px] text-slate-400">${nDocs}</span>
-      ${hasSel ? `<button class="par-tag px-1.5 py-0.5 text-[10px] font-bold rounded bg-teal-600 text-white cursor-pointer" title="${escapeHtml(tr('par.tagTitle', { label: p.label }))}">${escapeHtml(tr('par.tag'))}</button>` : ''}
-      <button class="par-edit opacity-0 group-hover:opacity-100 text-slate-400 hover:text-slate-700 cursor-pointer" title="${escapeHtml(tr('par.edit'))}"><i class="ph ph-pencil-simple"></i></button>
+      ${hasSel ? `<button type="button" data-action="par-tag" class="par-tag px-1.5 py-0.5 text-[10px] font-bold rounded bg-teal-600 text-white cursor-pointer" title="${escapeHtml(tr('par.tagTitle', { label: p.label }))}">${escapeHtml(tr('par.tag'))}</button>` : ''}
+      <button type="button" data-action="par-edit" class="par-edit opacity-0 group-hover:opacity-100 text-slate-400 hover:text-slate-700 cursor-pointer" title="${escapeHtml(tr('par.edit'))}"><i class="ph ph-pencil-simple"></i></button>
     </div>`;
   }).join('');
-  if (!setHtml(el, html)) return; // unchanged: rows and their listeners stay
-  el.querySelectorAll('.par-item').forEach(row => {
-    const pid = row.dataset.par;
-    row.addEventListener('dragstart', e => { e.dataTransfer.setData('text/x-ta-participant', pid); e.dataTransfer.effectAllowed = 'copy'; });
-    row.querySelector('.par-tag')?.addEventListener('click', () => state.pendingSel && tagParticipant(pid, state.pendingSel));
-    row.querySelector('.par-edit').addEventListener('click', () => openParticipantEditor(pid));
-  });
+  setHtml(el, html); // skips unchanged markup; the buttons work through data-action (setupCodingEvents)
 }
 
 async function addParticipantFromInput() {
@@ -514,19 +507,15 @@ function renderSelectionPanel() {
   el.innerHTML = `
     <div class="flex items-center justify-between mb-1">
       <span class="text-[11px] font-bold text-indigo-700 uppercase tracking-wide">${escapeHtml(tr('sel.title'))}</span>
-      <button id="selClear" class="text-[11px] text-slate-400 hover:text-slate-700 cursor-pointer">${escapeHtml(tr('sel.clear'))}</button>
+      <button type="button" id="selClear" data-action="sel-clear" class="text-[11px] text-slate-400 hover:text-slate-700 cursor-pointer">${escapeHtml(tr('sel.clear'))}</button>
     </div>
     <div class="text-xs text-slate-700 bg-white border border-indigo-200 rounded p-2 max-h-24 overflow-y-auto leading-relaxed">“${escapeHtml(clip(ps.text, 400))}”</div>
     <div class="flex items-center gap-1.5 mt-1.5 flex-wrap">
-      <button id="selInVivo" class="px-2 py-1 text-[11px] font-bold rounded bg-white border border-slate-300 hover:bg-slate-50 cursor-pointer" title="${escapeHtml(tr('sel.inVivoTitle'))}">${escapeHtml(tr('sel.inVivo'))}</button>
-      <button id="selClearPar" class="px-2 py-1 text-[11px] rounded bg-white border border-slate-300 hover:bg-slate-50 cursor-pointer" title="${escapeHtml(tr('sel.clearSpeakerTitle'))}">${escapeHtml(tr('sel.clearSpeaker'))}</button>
+      <button type="button" id="selInVivo" data-action="sel-invivo" class="px-2 py-1 text-[11px] font-bold rounded bg-white border border-slate-300 hover:bg-slate-50 cursor-pointer" title="${escapeHtml(tr('sel.inVivoTitle'))}">${escapeHtml(tr('sel.inVivo'))}</button>
+      <button type="button" id="selClearPar" data-action="sel-clear-par" class="px-2 py-1 text-[11px] rounded bg-white border border-slate-300 hover:bg-slate-50 cursor-pointer" title="${escapeHtml(tr('sel.clearSpeakerTitle'))}">${escapeHtml(tr('sel.clearSpeaker'))}</button>
       <span class="text-[10px] text-slate-400">${escapeHtml(tr('sel.speakerHint'))}</span>
     </div>
-    ${resizable ? `<button id="selResize" class="mt-1.5 w-full px-2 py-1 text-[11px] font-bold rounded bg-white border border-indigo-300 text-indigo-700 hover:bg-indigo-50 cursor-pointer flex items-center justify-center gap-1" title="${escapeHtml(tr('sel.resizeTitle'))}"><i class="ph ph-arrows-out-line-horizontal"></i>${escapeHtml(tr('sel.resize'))}</button>` : ''}`;
-  el.querySelector('#selResize')?.addEventListener('click', () => { const seg = activeSegment(); if (seg) resizeSegment(seg, ps.s, ps.e); });
-  el.querySelector('#selClear').onclick = clearPendingSelection;
-  el.querySelector('#selInVivo').onclick = inVivoCode;
-  el.querySelector('#selClearPar').onclick = clearParticipantInSelection;
+    ${resizable ? `<button type="button" id="selResize" data-action="sel-resize" class="mt-1.5 w-full px-2 py-1 text-[11px] font-bold rounded bg-white border border-indigo-300 text-indigo-700 hover:bg-indigo-50 cursor-pointer flex items-center justify-center gap-1" title="${escapeHtml(tr('sel.resizeTitle'))}"><i class="ph ph-arrows-out-line-horizontal"></i>${escapeHtml(tr('sel.resize'))}</button>` : ''}`;
 }
 
 function renderCodebook() {
@@ -546,48 +535,33 @@ function renderCodebook() {
     const open = state.openCodeExtracts.has(c.id);
     const themes = c.themeIds.map(t => themeById(t)?.name).filter(Boolean);
     return `<div class="code-item rounded-md border ${hasSel ? 'border-indigo-200 hover:bg-indigo-50' : 'border-transparent hover:bg-slate-50'}" data-code="${c.id}">
-      <div class="code-row flex items-center space-x-1.5 px-1.5 py-1 cursor-pointer" draggable="true" title="${escapeHtml(c.description || tr(hasSel ? 'code.clickToCode' : 'code.clickToList'))}">
+      <div data-action="code-row" class="code-row flex items-center space-x-1.5 px-1.5 py-1 cursor-pointer" draggable="true" title="${escapeHtml(c.description || tr(hasSel ? 'code.clickToCode' : 'code.clickToList'))}">
         <span class="w-2.5 h-2.5 rounded-sm shrink-0" style="background:${c.color}"></span>
         <span class="flex-1 text-xs text-slate-800 truncate">${escapeHtml(c.name)}</span>
         ${themes.length ? `<i class="ph ph-shapes text-[11px] text-slate-400" title="${escapeHtml(tr('code.inTheme', { themes: themes.join(', ') }))}"></i>` : ''}
         ${state.showCounts ? `<span class="text-[10px] text-slate-400 shrink-0" title="${escapeHtml(tr('code.countsTitle', { n: segs.length, p: cov.participants.size }))}">${segs.length}<span class="text-slate-300">/</span>${cov.participants.size}</span>` : ''}
-        <button class="code-edit text-slate-300 hover:text-slate-700 cursor-pointer" title="${escapeHtml(tr('code.editTitle'))}"><i class="ph ph-dots-three-vertical"></i></button>
+        <button type="button" data-action="code-edit" class="code-edit text-slate-300 hover:text-slate-700 cursor-pointer" title="${escapeHtml(tr('code.editTitle'))}"><i class="ph ph-dots-three-vertical"></i></button>
       </div>
       ${open ? `<div class="px-2 pb-2 space-y-1">${extractListHtml(segs)}</div>` : ''}
     </div>`;
   }).join('');
-  el.querySelectorAll('.code-item').forEach(item => {
-    const cid = item.dataset.code;
-    const row = item.querySelector('.code-row');
-    row.addEventListener('dragstart', e => { e.dataTransfer.setData('text/x-ta-code', cid); e.dataTransfer.effectAllowed = 'copy'; });
-    row.addEventListener('click', (e) => {
-      if (e.target.closest('.code-edit')) return;
-      if (state.pendingSel) { applyCodeToRange(cid, state.pendingSel); return; }
-      if (state.openCodeExtracts.has(cid)) state.openCodeExtracts.delete(cid); else state.openCodeExtracts.add(cid);
-      renderCodebook();
-    });
-    item.querySelector('.code-edit').addEventListener('click', () => openCodeEditor(cid));
-  });
-  bindExtractLinks(el);
 }
 
 // A clickable extract (used in the codebook, theme cards and segment lists)
 function extractLinkHtml(seg) {
   const doc = docById(seg.docId);
   const parts = participantLabels(participantsForRange(seg.docId, seg.s, seg.e));
-  return `<button class="extract-link block w-full text-left text-[11px] leading-snug bg-white border border-slate-200 hover:border-indigo-300 rounded px-2 py-1 cursor-pointer" data-seg="${seg.id}">
+  return `<button type="button" data-action="extract-open" class="extract-link block w-full text-left text-[11px] leading-snug bg-white border border-slate-200 hover:border-indigo-300 rounded px-2 py-1 cursor-pointer" data-seg="${seg.id}">
     <span class="text-slate-700">${seg.key ? '<span class="text-amber-500">★</span> ' : ''}“${escapeHtml(clip(seg.text, 160))}”</span>
     <span class="block text-[10px] text-slate-400 mt-0.5">${escapeHtml(parts || tr('seg.noParticipant'))} · ${escapeHtml(doc?.name || '')}</span>
   </button>`;
 }
-function bindExtractLinks(root) {
-  root.querySelectorAll('.extract-link').forEach(b => b.onclick = (e) => {
-    e.stopPropagation();
-    const seg = state.segments.find(s => s.id === b.dataset.seg);
-    if (!seg) return;
-    if (state.activeTab !== 'code') switchTab('code');
-    openDocument(seg.docId, seg.id);
-  });
+// Extract links work everywhere (code list, theme cards, write-up) through one listener on the page (setupCodingEvents)
+function openExtract(segId) {
+  const seg = state.segments.find(s => s.id === segId);
+  if (!seg) return;
+  if (state.activeTab !== 'code') switchTab('code');
+  openDocument(seg.docId, seg.id);
 }
 
 function openCodeEditor(codeId) {
@@ -679,37 +653,22 @@ function renderSegmentPanel() {
     <div class="flex items-center justify-between mb-1.5">
       <span class="text-[11px] font-bold text-slate-600 uppercase tracking-wide">${escapeHtml(tr('seg.title'))}</span>
       <div class="flex items-center gap-1">
-        <button id="segKey" class="px-1.5 py-0.5 text-[11px] rounded border cursor-pointer ${seg.key ? 'bg-amber-50 border-amber-300 text-amber-700' : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'}" title="${escapeHtml(tr('seg.keyTitle'))}">${seg.key ? '★' : '☆'} ${escapeHtml(tr('seg.keyExtract'))}</button>
-        <button id="segClose" class="text-slate-400 hover:text-slate-700 cursor-pointer px-1" title="${escapeHtml(tr('common.close'))}"><i class="ph ph-x"></i></button>
+        <button type="button" id="segKey" data-action="seg-key" class="px-1.5 py-0.5 text-[11px] rounded border cursor-pointer ${seg.key ? 'bg-amber-50 border-amber-300 text-amber-700' : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'}" title="${escapeHtml(tr('seg.keyTitle'))}">${seg.key ? '★' : '☆'} ${escapeHtml(tr('seg.keyExtract'))}</button>
+        <button type="button" id="segClose" data-action="seg-close" class="text-slate-400 hover:text-slate-700 cursor-pointer px-1" title="${escapeHtml(tr('common.close'))}"><i class="ph ph-x"></i></button>
       </div>
     </div>
     <div class="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded p-2 max-h-28 overflow-y-auto leading-relaxed">“${escapeHtml(seg.text)}”</div>
     <div class="text-[10px] text-slate-500 mt-1">${escapeHtml(tr('seg.participant'))}: <b>${escapeHtml(participantLabels(parts) || '—')}</b>${seg.createdBy ? ` · ${escapeHtml(tr('seg.codedBy', { by: seg.createdBy }))}` : ''}</div>
     <div class="flex flex-wrap gap-1 mt-2">
-      ${seg.codeIds.map(cid => { const c = codeById(cid); return c ? `<span class="inline-flex items-center gap-1 text-[11px] pl-1.5 pr-1 py-0.5 rounded border" style="border-color:${c.color};background:${hexAlpha(c.color, 0.12)}">${escapeHtml(c.name)}<button class="seg-uncode text-slate-400 hover:text-rose-600 cursor-pointer" data-code="${cid}" title="${escapeHtml(tr('seg.uncodeTitle'))}"><i class="ph ph-x text-[10px]"></i></button></span>` : ''; }).join('')}
+      ${seg.codeIds.map(cid => { const c = codeById(cid); return c ? `<span class="inline-flex items-center gap-1 text-[11px] pl-1.5 pr-1 py-0.5 rounded border" style="border-color:${c.color};background:${hexAlpha(c.color, 0.12)}">${escapeHtml(c.name)}<button type="button" data-action="seg-uncode" class="seg-uncode text-slate-400 hover:text-rose-600 cursor-pointer" data-code="${cid}" title="${escapeHtml(tr('seg.uncodeTitle'))}"><i class="ph ph-x text-[10px]"></i></button></span>` : ''; }).join('')}
     </div>
-    ${others.length ? `<select id="segAddCode" class="mt-2 w-full text-[11px] border border-slate-300 rounded px-1.5 py-1 bg-white"><option value="">${escapeHtml(tr('seg.addCode'))}</option>${others.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}</select>` : ''}
+    ${others.length ? `<select id="segAddCode" data-action="seg-add-code" class="mt-2 w-full text-[11px] border border-slate-300 rounded px-1.5 py-1 bg-white"><option value="">${escapeHtml(tr('seg.addCode'))}</option>${others.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}</select>` : ''}
     <div class="flex items-center gap-1.5 mt-2">
-      <button id="segWholeLine" class="px-1.5 py-0.5 text-[10px] rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 cursor-pointer whitespace-nowrap" title="${escapeHtml(tr('seg.wholeLineTitle'))}"><i class="ph ph-text-align-justify"></i> ${escapeHtml(tr('seg.wholeLine'))}</button>
+      <button type="button" id="segWholeLine" data-action="seg-whole-line" class="px-1.5 py-0.5 text-[10px] rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 cursor-pointer whitespace-nowrap" title="${escapeHtml(tr('seg.wholeLineTitle'))}"><i class="ph ph-text-align-justify"></i> ${escapeHtml(tr('seg.wholeLine'))}</button>
       <span class="text-[10px] text-slate-400 leading-tight">${escapeHtml(tr('seg.resizeHint'))}</span>
     </div>
     <textarea id="segMemo" rows="2" placeholder="${escapeHtml(tr('seg.memoPh'))}" class="mt-2 w-full text-[11px] border border-slate-300 rounded px-2 py-1 resize-y focus:outline-none focus:border-indigo-500">${escapeHtml(seg.memo || '')}</textarea>
-    <button id="segDelete" class="mt-1 text-[11px] text-rose-600 hover:underline cursor-pointer">${escapeHtml(tr('seg.remove'))}</button>`;
-  el.querySelector('#segClose').onclick = () => { state.activeSegId = null; renderViewer(); renderSegmentPanel(); if (state.pendingSel) renderSelectionPanel(); };
-  el.querySelector('#segKey').onclick = async () => {
-    // ★ marks an extract as illustrative: a decision for the write-up, logged with the coding actions
-    const key = !seg.key;
-    await saveChange([{ store: 'segments', put: { ...seg, key } }], { category: 'coding', ak: key ? 'log.keySet' : 'log.keyUnset', detail: `“${clip(seg.text, 120)}”` });
-    renderViewer(); renderSegmentPanel();
-  };
-  el.querySelectorAll('.seg-uncode').forEach(b => b.onclick = async () => {
-    const c = codeById(b.dataset.code);
-    if (seg.codeIds.length === 1) { await deleteSegment(seg); return; }
-    await saveChange([{ store: 'segments', put: { ...seg, codeIds: seg.codeIds.filter(x => x !== b.dataset.code) } }], { category: 'coding', ak: 'log.uncoded', ap: { code: c?.name || '' }, detail: `“${clip(seg.text, 120)}”` });
-    renderViewer(); renderCodebook(); renderSegmentPanel();
-  });
-  const add = el.querySelector('#segAddCode');
-  if (add) add.onchange = () => add.value && applyCodeToRange(add.value, seg);
+    <button type="button" id="segDelete" data-action="seg-delete" class="mt-1 text-[11px] text-rose-600 hover:underline cursor-pointer">${escapeHtml(tr('seg.remove'))}</button>`;
   const memo = el.querySelector('#segMemo');
   bindPendingCommit(memo, async () => {
     const v = memo.value.trim();
@@ -717,12 +676,47 @@ function renderSegmentPanel() {
     seg.memo = v; // a text field: memory first, so a re-render right after shows the text (ARCHITECTURE.md §6)
     await saveChange([{ store: 'segments', put: { ...seg } }]);
   });
-  el.querySelector('#segDelete').onclick = () => deleteSegment(seg);
   const whole = wholeLineRange(seg);
   const wl = el.querySelector('#segWholeLine');
   if (whole.s === seg.s && whole.e === seg.e) wl.disabled = true, wl.classList.add('opacity-40');
-  else wl.onclick = () => resizeSegment(seg, whole.s, whole.e);
 }
+
+// ★ marks an extract as illustrative: a decision for the write-up, logged with the coding actions
+async function toggleKeyExtract(seg) {
+  const key = !seg.key;
+  await saveChange([{ store: 'segments', put: { ...seg, key } }], { category: 'coding', ak: key ? 'log.keySet' : 'log.keyUnset', detail: `“${clip(seg.text, 120)}”` });
+  renderViewer(); renderSegmentPanel();
+}
+async function uncodeSegment(seg, codeId) {
+  if (seg.codeIds.length === 1) { await deleteSegment(seg); return; }
+  const c = codeById(codeId);
+  await saveChange([{ store: 'segments', put: { ...seg, codeIds: seg.codeIds.filter(x => x !== codeId) } }], { category: 'coding', ak: 'log.uncoded', ap: { code: c?.name || '' }, detail: `“${clip(seg.text, 120)}”` });
+  renderViewer(); renderCodebook(); renderSegmentPanel();
+}
+
+// What the Coding tab's buttons do (data-action; one listener per panel, set up once in setupCodingEvents)
+const CODING_ACTIONS = {
+  'doc-open': el => openDocument(el.dataset.doc),
+  'par-tag': (el, pid) => state.pendingSel && tagParticipant(pid, state.pendingSel),
+  'par-edit': (el, pid) => openParticipantEditor(pid),
+  'sel-clear': () => clearPendingSelection(),
+  'sel-invivo': () => inVivoCode(),
+  'sel-clear-par': () => clearParticipantInSelection(),
+  'sel-resize': () => { const seg = activeSegment(), ps = state.pendingSel; if (seg && ps) return resizeSegment(seg, ps.s, ps.e); },
+  'code-row': (el, cid) => {
+    if (state.pendingSel) return applyCodeToRange(cid, state.pendingSel);
+    if (state.openCodeExtracts.has(cid)) state.openCodeExtracts.delete(cid); else state.openCodeExtracts.add(cid);
+    renderCodebook();
+  },
+  'code-edit': (el, cid) => openCodeEditor(cid),
+  'seg-close': () => { state.activeSegId = null; renderViewer(); renderSegmentPanel(); if (state.pendingSel) renderSelectionPanel(); },
+  'seg-key': () => { const seg = activeSegment(); if (seg) return toggleKeyExtract(seg); },
+  'seg-uncode': el => { const seg = activeSegment(); if (seg) return uncodeSegment(seg, el.dataset.code); },
+  'seg-add-code': el => { const seg = activeSegment(); if (seg && el.value) return applyCodeToRange(el.value, seg); },
+  'seg-whole-line': () => { const seg = activeSegment(); if (!seg) return; const w = wholeLineRange(seg); return resizeSegment(seg, w.s, w.e); },
+  'seg-delete': () => { const seg = activeSegment(); if (seg) return deleteSegment(seg); },
+  'search-go': el => goToSearchHit(Number(el.dataset.i))
+};
 
 async function deleteSegment(seg) {
   pushUndo(['undo.removeExtract', {}], ['segments', 'themes']);
@@ -734,6 +728,22 @@ async function deleteSegment(seg) {
 }
 
 function setupCodingEvents() {
+  // One listener per panel for its buttons (data-action, CODING_ACTIONS); rows say which item they are
+  const idOf = el => el.closest('[data-par]')?.dataset.par || el.closest('[data-code]')?.dataset.code || null;
+  for (const id of ['docList', 'participantList', 'selectionPanel', 'segmentPanel', 'codeList', 'searchResults']) {
+    delegateActions(document.getElementById(id), CODING_ACTIONS, idOf);
+  }
+  // Extract links anywhere on the page (code list, theme cards, write-up)
+  delegateActions(document.body, { 'extract-open': el => openExtract(el.dataset.seg) });
+  // Dragging a participant onto a line, or a code onto a selection or into a theme
+  document.getElementById('participantList').addEventListener('dragstart', e => {
+    const row = e.target.closest('.par-item');
+    if (row) { e.dataTransfer.setData('text/x-ta-participant', row.dataset.par); e.dataTransfer.effectAllowed = 'copy'; }
+  });
+  document.getElementById('codeList').addEventListener('dragstart', e => {
+    const row = e.target.closest('.code-row');
+    if (row) { e.dataTransfer.setData('text/x-ta-code', row.closest('.code-item').dataset.code); e.dataTransfer.effectAllowed = 'copy'; }
+  });
   document.getElementById('importBtn').onclick = () => document.getElementById('fileInput').click();
   document.getElementById('fileInput').onchange = async (e) => { await importFiles(e.target.files); e.target.value = ''; };
   document.getElementById('newParticipantInput').addEventListener('keydown', e => { if (e.key === 'Enter') addParticipantFromInput(); });
@@ -878,14 +888,13 @@ function renderSearchResults() {
     const lead = bs > 0 && doc.text[bs - 1] !== '\n' ? '…' : '';
     const trail = ae < doc.text.length && doc.text[ae] !== '\n' ? '…' : '';
     const par = participantLabels(participantsForRange(h.docId, h.s, h.e));
-    html += `<button class="search-link block w-full text-left text-[11px] leading-snug rounded px-2 py-1 border cursor-pointer ${i === state.searchIdx ? 'bg-amber-50 border-amber-300' : 'bg-white border-slate-200 hover:border-indigo-300'}" data-i="${i}">
+    html += `<button type="button" data-action="search-go" class="search-link block w-full text-left text-[11px] leading-snug rounded px-2 py-1 border cursor-pointer ${i === state.searchIdx ? 'bg-amber-50 border-amber-300' : 'bg-white border-slate-200 hover:border-indigo-300'}" data-i="${i}">
       <span class="text-slate-600">${lead}${escapeHtml(doc.text.slice(bs, h.s))}<mark class="search-mark">${escapeHtml(doc.text.slice(h.s, h.e))}</mark>${escapeHtml(doc.text.slice(h.e, ae))}${trail}</span>
       ${par ? `<span class="block text-[10px] text-slate-400 mt-0.5">${escapeHtml(par)}</span>` : ''}
     </button>`;
   });
   if (hits.length > SHOW) html += `<div class="px-1 py-2 text-[11px] text-slate-400">${escapeHtml(tr('search.moreHits', { n: hits.length - SHOW }))}</div>`;
   el.innerHTML = html;
-  el.querySelectorAll('.search-link').forEach(b => b.onclick = () => goToSearchHit(Number(b.dataset.i)));
 }
 
 function goToSearchHit(i) {

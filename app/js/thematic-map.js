@@ -108,7 +108,7 @@ function buildMapSvg({ interactive = false, lang = LANG } = {}) {
     if (!a || !b) continue;
     const [x1, y1] = boxEdge(a, b.x + b.w / 2, b.y + b.h / 2), [x2, y2] = boxEdge(b, a.x + a.w / 2, a.y + a.h / 2);
     const mx = (x1 + x2) / 2 - ox, my = (y1 + y2) / 2 - oy;
-    parts.push(`<g ${interactive ? `class="map-link" data-link="${l.id}" style="cursor:pointer"` : ''}>
+    parts.push(`<g ${interactive ? `class="map-link" data-action="map-link" data-link="${l.id}" style="cursor:pointer"` : ''}>
       ${interactive ? `<line x1="${x1 - ox}" y1="${y1 - oy}" x2="${x2 - ox}" y2="${y2 - oy}" stroke="transparent" stroke-width="12"/>` : ''}
       <line x1="${x1 - ox}" y1="${y1 - oy}" x2="${x2 - ox}" y2="${y2 - oy}" stroke="#475569" stroke-width="2"/>
       ${l.label ? (() => {
@@ -180,7 +180,6 @@ function renderThemeMap() {
     // a drag moves the boxes in memory as it goes (ARCHITECTURE.md §6); positions are layout: no entry
     await saveChange(putOps('themes', [d.t, ...(d.subStart || []).map(x => x[0])].map(x => ({ ...x }))));
   });
-  svgEl.querySelectorAll('.map-link').forEach(g => g.addEventListener('click', (e) => openLinkEditor(g.dataset.link, e)));
 }
 
 async function onMapLinkClick(themeId) {
@@ -270,6 +269,8 @@ function setThemeView(view) {
 }
 
 function setupMapEvents() {
+  // Links open their editor through data-action; boxes keep their pointer handlers (a drag holds state of its own)
+  delegateActions(document.getElementById('themeMapWrap'), { 'map-link': (el, id, e) => openLinkEditor(el.dataset.link, e) });
   document.getElementById('viewBoardBtn').onclick = () => setThemeView('board');
   document.getElementById('viewMapBtn').onclick = () => setThemeView('map');
   document.getElementById('mapLinkBtn').onclick = () => { mapUi.linkMode = !mapUi.linkMode; mapUi.linkFrom = null; renderThemeMap(); };
