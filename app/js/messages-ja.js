@@ -192,6 +192,7 @@ I18N.ja = {
   'log.d.revised': '変更 {edits} 箇所 · 文言が変わった抜粋 {changed} 件 · 削除した抜粋 {lost} 件',
   'log.integrityRepaired': 'プロジェクト内の壊れたつながりを {n} 件修復（もう存在しないものを指していた記録）',
   'integrity.problems': 'プロジェクトのデータに {n} 件の問題が見つかりました（詳細はブラウザのコンソール）。バックアップを取り、GitHub で知らせてください。',
+  'log.keySet': '抜粋を代表抜粋（★）にした', 'log.keyUnset': '代表抜粋（★）を外した',
   'restore.failed': 'バックアップをこのブラウザに書き込めませんでした（{error}）。何も変更されていません。現在のプロジェクトはそのまま残っています。', 'reset.failed': 'プロジェクトをリセットできませんでした（{error}）。何も変更されていません。',
   'restore.invalidJson': '正しい JSON ファイルではありません。', 'restore.notBackup': 'このファイルは Reflexive Thematic Analysis Canvas のバックアップではありません。',
   'restore.confirm': '現在のプロジェクトを「{name}」で置き換えますか？ このブラウザにある現在のプロジェクトは上書きされます。', 'toast.restored': 'プロジェクトを復元しました',

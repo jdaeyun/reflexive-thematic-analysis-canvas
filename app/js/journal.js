@@ -9,20 +9,9 @@ const JOURNAL_DEFAULT_TYPE = 'memo'; // id from JOURNAL_TYPES (audit.js)
 // ========================================================
 // SNAPSHOTS (structure only: theme tree + code names and counts; no extract text)
 // ========================================================
-function takeSnapshot() {
-  const codeRef = c => ({ id: c.id, name: c.name, n: segmentsForCode(c.id).length });
-  const themes = [];
-  for (const t of sortedThemes(null)) {
-    themes.push({ id: t.id, name: t.name, parentId: null, status: t.status, definition: t.definition || '', codes: codesForTheme(t.id, false).map(codeRef) });
-    for (const s of sortedThemes(t.id)) {
-      themes.push({ id: s.id, name: s.name, parentId: t.id, status: s.status, definition: s.definition || '', codes: codesForTheme(s.id, false).map(codeRef) });
-    }
-  }
-  return {
-    themes,
-    unassigned: sortedCodes().filter(c => !c.themeIds.some(t => themeById(t))).map(codeRef),
-    counts: { docs: state.docs.length, segments: state.segments.length, codes: state.codes.length, themes: state.themes.length }
-  };
+// The theme structure now (structureSnapshot, logic.js); with ops, as it will be once they are stored
+function takeSnapshot(ops = null) {
+  return structureSnapshot(ops ? projectAfter(state, ops) : state);
 }
 
 // What changed between a snapshot and the current structure
@@ -223,7 +212,7 @@ async function saveJournalFromDrawer() {
   const ta = document.getElementById('jdText');
   const text = ta.value.trim();
   if (!journalHasText(ta)) { ta.focus(); return; }
-  await recordLog({
+  await saveChange([], {
     category: 'journal',
     ak: `jt.${document.getElementById('jdType').value || JOURNAL_DEFAULT_TYPE}`,
     detail: text,
@@ -266,10 +255,9 @@ function promptNote({ title, placeholder = tr('prompt.whyPh'), mode = 'reason', 
     close();
     if (!text) return;
     if (mode === 'reason' && logEntry) {
-      logEntry.reason = text;
-      await dbPut('logs', logEntry);
+      await saveChange([{ store: 'logs', put: { ...logEntry, reason: text } }]);
     } else {
-      await recordLog({ category: 'journal', ak: `jt.${journalType}`, detail: text, ctx: captureContext(), snapshot: takeSnapshot(), linkedLogId: logEntry?.id || null });
+      await saveChange([], { category: 'journal', ak: `jt.${journalType}`, detail: text, ctx: captureContext(), snapshot: takeSnapshot(), linkedLogId: logEntry?.id || null });
     }
     if (state.activeTab === 'audit') renderAuditView();
     showToast(tr(mode === 'reason' ? 'toast.reasonSaved' : 'toast.journalSaved'), 'success');

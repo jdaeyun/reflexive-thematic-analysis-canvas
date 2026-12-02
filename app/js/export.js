@@ -332,11 +332,10 @@ function renderNarrativeEditor() {
     let logged = state.meta[key] || '';
     box.addEventListener('input', () => { state.meta[key] = box.value; saveSoon(`meta.${key}`, saveMeta); });
     bindPendingCommit(box, async () => {
-      state.meta[key] = box.value;
-      await saveMeta();
-      if ((state.meta[key] || '') === logged) return;
+      state.meta[key] = box.value; // a text field: memory first (ARCHITECTURE.md §6)
+      const changed = (state.meta[key] || '') !== logged;
       logged = state.meta[key] || '';
-      await recordLog({ category: 'themes', ak, dk: 'log.d.chars', dp: { n: logged.length } });
+      await saveChange([{ store: 'meta', put: { ...state.meta } }], changed ? { category: 'themes', ak, dk: 'log.d.chars', dp: { n: logged.length } } : []);
     });
   };
   bindMetaText(el.querySelector('#narrConclusions'), 'conclusions', 'log.conclusions');
@@ -350,11 +349,10 @@ function renderNarrativeEditor() {
     ['keyup', 'click', 'blur', 'input'].forEach(ev => ta.addEventListener(ev, remember));
     ta.addEventListener('input', () => { t.narrative = ta.value; saveSoon(`narr.${t.id}`, () => dbPut('themes', t)); });
     bindPendingCommit(ta, async () => {
-      t.narrative = ta.value;
-      await dbPut('themes', t);
-      if ((t.narrative || '') === logged) return;
+      t.narrative = ta.value; // a text field: memory first (ARCHITECTURE.md §6)
+      const changed = (t.narrative || '') !== logged;
       logged = t.narrative || '';
-      await recordLog({ category: 'themes', ak: 'log.narrative', ap: { theme: t.name }, dk: 'log.d.chars', dp: { n: logged.length } });
+      await saveChange([{ store: 'themes', put: { ...t } }], changed ? { category: 'themes', ak: 'log.narrative', ap: { theme: t.name }, dk: 'log.d.chars', dp: { n: logged.length } } : []);
     });
     sec.querySelectorAll('.narr-insert').forEach(b => b.onclick = () => {
       const seg = state.segments.find(s => s.id === b.dataset.seg);

@@ -8,7 +8,7 @@ generated from the code by `npm run inventory`.
 
 Modelled on the ARCHITECTURE.md of Meta-Ethnography Canvas (ME), from which this app was derived. Where ME has settled a
 convention (one save path, pure operations, `data-action`, integrity checks, a project format), the plan in §9 ports it
-rather than inventing a second one. Written for v0.10.0; numbers come from `npm run inventory`.
+rather than inventing a second one. Written for v0.10.0 and updated at each stage of §9; numbers come from `npm run inventory`.
 
 ---
 
@@ -34,16 +34,16 @@ Today:
  │ coding.js  revise.js  themes.js  thematic-map.js  audit.js  journal.js  export.js (reads)   │
  │ importers.js  refi-qda.js  app.js                                                            │
  │   render…()  builds HTML from `state` and attaches onclick / onchange handlers inside it    │
- │   handler    changes `state`, re-renders, then dbPut… and recordLog() (two transactions)     │
+ │   handler    builds changed copies → saveChange(ops, entries) (one transaction) → re-render  │
  └───────────────▲────────────────────────────────────────────────────────────────────────────┘
                  │ uses
  ┌───────────────┴──────────────────────────────┐  ┌──────────────────────────────────────────┐
  │ core.js                                       │  │ logic.js  (pure, tested in Node)          │
- │ `state`, IndexedDB (dbPut / dbPutMany /       │  │ no DOM, no `state`, no IndexedDB, no tr() │
- │ dbDelete… / dbReplaceProject), recordLog,     │  │ checkInvariants, theme membership,        │
- │ undo (pushUndo / commitUndo / performUndo),   │  │ text diff + offset / speaker mapping,     │
- │ bindPendingCommit / saveSoon, lookups,        │  │ textToDoc, fingerprint, undo merge,       │
- │ repairReferences                              │  │ sanitizeProjectData, defaultMeta          │
+ │ `state`, saveChange → dbCommit (one tx),      │  │ no DOM, no `state`, no IndexedDB, no tr() │
+ │ dbReplaceProject, logEntry / recordLog,       │  │ checkInvariants, applyOps, undoOps,       │
+ │ undo (pushUndo / commitUndo / performUndo),   │  │ referenceRepairOps, structureSnapshot,    │
+ │ bindPendingCommit / saveSoon, lookups,        │  │ theme membership, text diff + offset /    │
+ │ repairReferences                              │  │ speaker mapping, textToDoc, sanitising    │
  └───────────────┬──────────────────────────────┘  └──────────────────────────────────────────┘
                  │                                   prefs.js · messages-en/ja.js · i18n.js
  ┌───────────────┴────────────────────────────────────────────────────────────────────────────┐
@@ -52,10 +52,10 @@ Today:
  └────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Target (§9): logic that can be decided without the page lives in the pure `logic.js` (done in stage 2); every change goes
-through one save path (`saveChange(ops, entries)` in a new `changes.js`: the records and their log entries in one
-transaction, `state` follows only once stored); views only draw, and buttons that change data carry `data-action`, run by
-one listener per view.
+Logic that can be decided without the page lives in the pure `logic.js` (stage 2); every change goes through one save path,
+`saveChange(ops, entries)` (core.js, stage 3: the records and their log entries in one transaction, `state` follows only
+once stored). Target (§9, stage 4): views only draw, and buttons that change data carry `data-action`, run by one listener
+per view.
 
 All files are classic `<script>`s sharing one global scope (so `file://` works). Load order (ta_canvas.html): `version.js`,
 `prefs.js`, `messages-en.js`, `messages-ja.js`, `i18n.js`, `logic.js`, `core.js`, `importers.js`, `coding.js`, `revise.js`,
@@ -70,7 +70,7 @@ function at run time; top-level code only calls files loaded before it.
 | `messages-en.js` / `messages-ja.js` | 44 / 55 KB | every interface string, same keys in both (test) | `I18N.en`, `I18N.ja` |
 | `i18n.js` | 3 KB | language choice and lookup | `tr`, `applyI18n`, `setLanguage`, `LANG`, `localeOf` |
 | `logic.js` | 21 KB | everything that can be decided without the page (unit- and scenario-tested in Node) | `checkInvariants`, `segmentsForThemeOf` / `codesForThemeOf` / `themeOwnSegmentIdsOf` / `setAsideSegmentsForThemeOf`, `textEditScript`, `offsetMapper`, `mapSpeakerRanges`, `changedFragments`, `textToDoc`, `textFingerprint`, `undoMergeItem`, `sanitizeProjectData`, `defaultMeta`, `THEME_STATUS_IDS`, `SAFE_ID`, `HEX_COLOR` |
-| `core.js` | 28 KB | IndexedDB, `state`, lookups and indexes, the record, undo, text-field commits, repair | `initDB`, `dbPut`, `dbPutMany`, `dbDelete(Many)`, `dbReplaceProject`, `recordLog`, `pushUndo` / `commitUndo` / `performUndo`, `bindPendingCommit`, `saveSoon`, `flushAllPendingSaves`, `segmentsForTheme` (= `…Of(state, …)`), `coverage`, `participantsForRange`, `repairReferences` |
+| `core.js` | 28 KB | IndexedDB, `state`, lookups and indexes, the record, undo, text-field commits, repair | `initDB`, `saveChange` / `dbCommit` / `logEntry`, `dbPut` (drafts), `dbReplaceProject`, `recordLog`, `pushUndo` / `commitUndo` / `performUndo`, `bindPendingCommit`, `saveSoon`, `flushAllPendingSaves`, `segmentsForTheme` (= `…Of(state, …)`), `coverage`, `participantsForRange`, `repairReferences` |
 | `importers.js` | 16 KB | reading files into fixed text and blocks | `readPlainText`, `importFiles`, `addDocument`, `openCsvImportDialog` (`buildOnly`), `parseDocBinary` |
 | `coding.js` | 61 KB | Tab 1: documents, participants and speaker tags, viewer, selection, code list, extract panel, search, extract ranges, splitting codes, extract filter | `renderViewer`, `applyCodeToRange`, `deleteSegment`, `resizeSegment`, `tagParticipant`, `openCodeEditor`, `openSplitDialog`, `setExtractFilter` |
 | `revise.js` | 13 KB | replacing a document with a corrected version (the diff and mapping are in logic.js) | `planRevision`, `applyRevision`, `startRevision` |
@@ -150,37 +150,52 @@ each handler re-renders the views it knows it changed (`renderViewer`, `renderCo
 `renderAll()` redraws the open tab. A render that rebuilds editable fields flushes their pending commits first. The
 viewer replaces only the lines whose HTML changed; long lists go through `setHtml()`.
 
-## 6. How a change is stored today
+## 6. How a change is stored
 
-The common pattern in the feature files:
+One save path. A handler builds **copies** of the records it changes and calls `saveChange(ops, entries)` (core.js):
 
 ```js
-pushUndo(['undo.deleteTheme', { theme: t.name }], ['themes', 'codes', 'meta']);   // before a destructive change
-state.themes = state.themes.filter(x => x.id !== t.id);                            // 1. memory first
-commitUndo();                                                                       //    (undo diff taken now)
-renderThemesView();                                                                 // 2. redraw
-await dbDelete('themes', t.id);                                                     // 3. write (transaction A)
-await recordLog({ category: 'themes', ak: 'log.themeDeleted', ap: { theme: t.name } }); // 4. entry (transaction B)
+pushUndo(['undo.deleteTheme', { theme: t.name }], ['themes', 'codes', 'meta']);   // before a change Undo can reverse
+const ops = [
+  ...putOps('codes', changed.map(c => ({ ...c, themeIds: c.themeIds.filter(x => x !== t.id) }))),
+  { store: 'themes', del: t.id }
+];
+const [entry] = await saveChange(ops, { category: 'themes', ak: 'log.themeDeleted', ap: { theme: t.name }, snapshot: takeSnapshot(ops) });
+commitUndo();                                                                        // the Undo diff, taken after the change
+renderThemesView();
 ```
 
-- **Two transactions.** Records and their log entry are written separately; a refused second write leaves a change without
-  its entry (or an entry without its change). The inventory flags this `split-write` (36 units).
-- **Memory first.** `state` changes before the write; if the browser refuses the write, memory and IndexedDB differ until
-  reload. Flagged `mutate-first` (39 units).
-- **Whole-project writes are already atomic.** Restore, Reset and a correction (`applyRevision`) build the new project in
-  memory and write it with `dbReplaceProject()` (one transaction over every store), putting memory back if it fails.
+- **Ops** are `{ store, put: record }` or `{ store, del: id }`; the project record is `{ store: 'meta', put: meta }`.
+  `putOps(store, records)` / `delOps(store, ids)` build lists of them.
+- `saveChange` builds the entries (`logEntry()`: id, time, researcher), writes the ops and the entries in **one IndexedDB
+  transaction** (`dbCommit`), and only then applies them to `state` (`applyOps`, logic.js: a record already in memory keeps
+  its object, its content is replaced). If the browser refuses the write, nothing changes, in memory or stored, and no Undo
+  step is left (`commitUndo` drops a step that changed nothing). It returns the entries (for `promptNote`).
+- An entry that describes the state **after** its own change (a structure snapshot) reads the projection:
+  `takeSnapshot(ops)` = `structureSnapshot(projectAfter(state, ops))` (logic.js).
+- `recordLog(entry)` is `saveChange([], entry)`: an entry with no records (exports, journal notes).
+- **Exceptions, each listed with its reason in the inventory (§8)**: text fields set the typed text in memory first so a
+  re-render right after shows it, then store it with `saveChange`; drafts written while typing (`saveSoon`, `dbPut` /
+  `saveMeta`); map drags move boxes in memory as they go; the REFI-QDA import builds inside `state` and is stored in one
+  `saveChange`, memory put back if that fails; whole-project writes (Restore, Reset, a correction, the start-up repair)
+  build the new project in memory and write it with `dbReplaceProject()` (one transaction over every store), their entry
+  included, putting memory back if it fails.
 - **Text fields** commit through `bindPendingCommit(el, commitFn)`: the commit (save + entry) also runs on tab switch,
   re-render, undo, backup and page hide. Long texts write drafts while typing with `saveSoon(key, fn)`.
 
 ### Undo
 
 `pushUndo(label, collections)` takes a snapshot of the named collections; `commitUndo()` turns it into a per-item diff once
-the change is in `state`. `performUndo()` puts back only the items the change touched and is still as it left them, merges
-arrays of ids, keeps later work, then `repairReferences()`. A correction for a missed pseudonym clears the stack.
+the change is stored (`commitUndo({ keep: ids })` leaves records the step added in place on Undo: the entry that a journal
+note was deleted). `performUndo()` works out on a copy the ops that put back only the items the change touched and are
+still as it left them (`undoOps`, merging arrays of ids and keeping later work), adds `referenceRepairOps` for whatever
+then points at something gone, and stores all of it with its `log.undid` entry in one `saveChange`. A correction for a
+missed pseudonym clears the stack.
 
 ## 7. The analysis record
 
-Entries are written by `recordLog({ category, ak, ap, dk, dp, from, to, reason, ctx, snapshot, linkedLogId })`. Text is
+Entries are the `entries` of `saveChange` (or `recordLog` for an entry alone): `{ category, ak, ap, dk, dp, from, to, reason,
+ctx, snapshot, linkedLogId }`. Text is
 stored as message keys so the record shows in the chosen language. `category` groups entries in Tab 3 (`coding` = single
 coding actions, hidden from the default view and Appendix A). The journal is the same store (`category: 'journal'`); a
 deleted journal entry leaves `log.journalDeleted`. Log keys that quote data are listed in `QUOTING_LOGS` (stripped from a
@@ -190,20 +205,24 @@ backup without texts, corrected for a missed pseudonym).
 
 `docs/operations-inventory.md` is generated by `npm run inventory` (tools/dev/list-operations.mjs; `-- --check` reports
 whether it is out of date). It parses `app/js/*.js` with the TypeScript parser and lists every **unit** (the innermost event
-handler, or else the named function) that writes (`dbPut`, `dbPutMany`, `dbDelete`, `dbDeleteMany`, `dbReplaceProject`,
-`saveMeta`), logs (`recordLog`) or records an Undo step (`pushUndo`). Columns: line, the named function it is in, the
-trigger, what it writes, its log entries (category · key), its Undo label, the units it calls, and flags:
+handler, or else the named function) that writes (`saveChange`, `dbCommit`; directly `dbPut`, `saveMeta`,
+`dbReplaceProject`), logs (`recordLog`, or an entry `{ category, ak }` it builds) or records an Undo step (`pushUndo`).
+Columns: line, the named function it is in, the trigger, what it writes (with the stores its ops name), its log entries
+(category · key), its Undo label, the units it calls, and flags:
 
-| Flag | Meaning | v0.10.0 |
-|---|---|---|
-| `split-write` | records and their entry in separate transactions | 37 |
-| `mutate-first` | `state` (or the record it writes) changed before the write | 39 |
-| `no-log` | project data written with no entry here or in what it calls | 6 |
-| `no-key` | an entry without a message key | 0 |
+| Flag | Meaning |
+|---|---|
+| `split-write` | more than one write in the unit: records and their entry can end up stored apart |
+| `mutate-first` | `state` (or a record it then stores) changed before the write |
+| `direct-write` | a write outside `saveChange` (`dbPut` / `saveMeta`) |
+| `no-log` | project data written with no entry here or in what it calls |
+| `no-key` | an entry without a message key |
 
-The six `no-log` units are intended or minor: a participant created during import or tagging (`ensureParticipant`), clearing
-speakers from a selection, the ★ key-extract toggle and an extract's memo (coding-level, like single coding actions), theme
-order (↑ ↓) and map positions (layout). Stage 3 decides each explicitly (log it, or list it as allowed with its reason).
+**Rules mode.** `node tools/dev/list-operations.mjs --rules` fails when a unit has a flag that is not in `ALLOWED` (in the
+script, each with its reason), or when `ALLOWED` names a unit or a flag that is no longer there; `no-key` is never allowed.
+`npm test` runs it, and `--check` (tests/inventory.test.cjs). The allowed exceptions (18 at stage 3) and their reasons are
+printed at the top of the inventory: text fields, drafts, layout (theme order, map positions), speaker bookkeeping,
+memos, the REFI-QDA import, whole-project writes. A new exception is a decision: add it with its reason, or change the code.
 
 ## 9. Refactoring plan
 
@@ -213,7 +232,7 @@ Four stages, each a pull request that keeps every test passing and can be releas
 |---|---|---|---|
 | 1 | This document, the operations inventory, `CLAUDE.md` as the short form; messages split into `messages-en.js` / `messages-ja.js`; design principles and "what it does not do" on the site | unchanged | done (v0.10.x) |
 | 2 | `logic.js`: pure functions moved out of the views (text diff and offset mapping from revise.js, theme membership and coverage, the undo diff / merge, sanitising, `textToDoc`, `textFingerprint`), plus `checkInvariants(project)`: offsets inside the text, extract text equal to its slice, no overlapping speaker ranges, every id pointing at something that exists, `excludedSegIds` only on the theme's own extracts. Node unit tests and scenario tests (chains of steps with `checkInvariants` after each); the app runs the check at start-up and before a backup | unchanged (adds checks) | done: also fixed overlapping speaker ranges after a correction that spans two speakers (`mapSpeakerRanges`) and coding a range outside the text |
-| 3 | One save path: `saveChange(ops, entries)` (changes.js) writes copies and their entries in one transaction, then applies them to `state`; operations `op…()` in logic.js return `{ ops, entries }`; `npm test` runs the inventory in rules mode (no `split-write`, no `mutate-first`, direct writes only where listed with a reason) | same for the user; a refused write changes nothing | next |
+| 3 | One save path: `saveChange(ops, entries)` (core.js) writes copies and their entries in one transaction, then applies them to `state` (`applyOps`); Undo computed as ops on a copy (`undoOps`, `referenceRepairOps`) and stored the same way; structure snapshots read the state after the change (`projectAfter`); `npm test` runs the inventory in rules mode (flags only where listed with a reason) | same for the user; a refused write changes nothing and leaves no Undo step | done. Ops are built in the handlers (copies), not by separate `op…()` functions in logic.js: a handler's ops are short, and moving them would add a layer without a test that needs it |
 | 4 | Views only draw: `data-action` and one listener per view (coding panel, theme board, map, record, write-up); browser dialogs (`alert` / `confirm` / `prompt`, 33 calls today) replaced by the app's own dialogs (`askChoice`, `askReason`, `showNotice`; a deletion that Undo can reverse does not ask first); `PROJECT_FORMAT` with `upgradeProjectData()` and a compatibility fixture; type check (`tsc` over JSDoc); tests in Chromium, Firefox and WebKit in CI | small visible changes (dialogs) | |
 
 ## 10. Tests and what they guard
@@ -221,16 +240,16 @@ Four stages, each a pull request that keeps every test passing and can be releas
 | Command | What it checks |
 |---|---|
 | `npm test` | all of the below (`node --test tests/*.test.cjs`) |
-| tests/unit.test.cjs | logic.js function by function in Node: text import, fingerprint, diff and offset mapping, speaker ranges, merged changes, undo merge, sanitising, theme membership, every rule of `checkInvariants`, and that logic.js uses nothing of the page |
+| tests/unit.test.cjs | logic.js function by function in Node: text import, fingerprint, diff and offset mapping, speaker ranges, merged changes, undo merge, `applyOps` / `undoOps` / `referenceRepairOps` / `projectAfter` / `structureSnapshot`, sanitising, theme membership, every rule of `checkInvariants`, and that logic.js uses nothing of the page |
 | tests/scenario.test.cjs | 300 seeded random corrections of a coded document (replacements, insertions, deletions; Latin, Japanese, emoji): extracts and speaker ranges carried over, `checkInvariants` after each, unchanged extracts keep their text, order kept |
-| tests/app.test.cjs | the app in Chromium over file:// (Playwright): undo, restore (including a failed one), exports, text commits without blur, other tabs, dialogs, header widths, wording (small q), version text, message keys in both languages, theme membership, backups without texts, corrected versions (real .docx pairs in samples/revision), REFI-QDA, the start-up repair. **Every test ends with `checkInvariants(state)` = []** |
-| `npm run inventory -- --check` | the inventory is up to date (not part of `npm test` yet: any edit moves its line numbers) |
+| tests/app.test.cjs | the app in Chromium over file:// (Playwright): undo, a change that cannot be stored (memory unchanged, no Undo step), the structure snapshot after a status change, restore (including a failed one), exports, text commits without blur, other tabs, dialogs, header widths, wording (small q), version text, message keys in both languages, theme membership, backups without texts, corrected versions (real .docx pairs in samples/revision), REFI-QDA, the start-up repair. **Every test ends with `checkInvariants(state)` = []** |
+| tests/inventory.test.cjs | the save rules (`list-operations.mjs --rules`, §8) and that the inventory is up to date (`--check`: re-run `npm run inventory` after changing code that writes) |
 
-Stage 3 adds the rules mode of the inventory to `npm test`; stage 4 adds the type check and the other browsers.
+Stage 4 adds the type check and the other browsers.
 
-## 11. Known gaps (after stage 2)
+## 11. Known gaps (after stage 3)
 
-- `split-write` 37, `mutate-first` 39 (§6, §8): fixed by stage 3.
+- The allowed exceptions of §6 / §8 (text fields memory first, drafts, drags, the REFI-QDA import built inside `state`).
 - Render functions attach handlers to the HTML they build (re-attached at every render): stage 4.
 - 33 browser dialogs (`alert` / `confirm` / `prompt`) in app.js, coding.js, importers.js, revise.js and others: stage 4.
 - No format upgrade path or compatibility fixture: stage 4.
@@ -282,19 +301,24 @@ Renamed from Thematic Analysis Canvas in the v0.1 beta: Restore still accepts ba
   Top-level code may only call functions from earlier files; anything else runs inside handlers or DOMContentLoaded.
 - Never call `localStorage` directly: use `lsGet / lsSet / lsRemove` (prefs.js). Reading it throws when storage is
   blocked, and the app must still start (test "starts when localStorage is blocked").
-- Log every interpretive change with `recordLog({ category, ak, ap, dk, dp, from, to })`. Single coding
+- Store every change with `saveChange(ops, entries)` (§6): build copies of the records (never change `state` first), put
+  the change's log entry in the same call, re-render after it returns. A change with no records but an entry uses
+  `recordLog(entry)`. An entry that describes the structure after the change takes `takeSnapshot(ops)`. Anything else
+  (a text field, a draft, layout, a whole-project write) is an exception listed with its reason in `ALLOWED`
+  (tools/dev/list-operations.mjs); `npm test` fails on an unlisted one.
+- Log every interpretive change: an entry `{ category, ak, ap, dk, dp, from, to }` with message keys. Single coding
   actions use category `coding` (omitted from the appendix by default).
 - Text fields: a field that writes an audit entry, or whose text the user expects to be kept (memos, notes,
   definitions, narratives), uses `bindPendingCommit(el, commitFn)`, not a bare `onchange`. The commit then also runs on
   tab switch, re-render, undo, backup and when the page is hidden, so a saved text never lacks its log entry and text
-  typed just before closing the tab is not lost. `commitFn` updates `state` before its first `await` and does nothing
-  when the value did not change. Long texts also write while typing with `saveSoon(key, fn)`.
+  typed just before closing the tab is not lost. `commitFn` updates `state` before its first `await` (then stores a copy
+  with `saveChange`) and does nothing when the value did not change. Long texts also write while typing with `saveSoon(key, fn)`.
   A render function that rebuilds editable fields calls `flushAllPendingSaves()` first (see `renderThemeBoard`,
   `renderNarrativeEditor`, `renderSegmentPanel`, `openDocument`). A commit that belongs to one item captures that
   item (e.g. `docNote.dataset.doc`), never "whatever is active now".
-- Before destructive changes call `pushUndo(label, [collections])`, and `commitUndo()` as soon as the change is in `state`
-  (before awaiting any writes). Undo keeps only the items that change touched and puts back just those, merging with
-  later edits, then `repairReferences()` drops dangling ids — so work done after the change is never rolled back.
+- Before destructive changes call `pushUndo(label, [collections])`, then `await saveChange(…)`, then `commitUndo()`
+  (the diff is taken once the change is stored and in `state`). Undo keeps only the items that change touched and puts back just those, merging with
+  later edits, and drops dangling ids (`referenceRepairOps`) — so work done after the change is never rolled back.
   `'meta'` can be listed as a collection (compared field by field, e.g. `mapLinks`).
 - Large projects (a survey with thousands of answers and respondents) must stay fast: no scan of all segments / ptags
   per line, code or participant inside a render. `byId` and `participantsForRange()` use cached indexes (checked on
@@ -309,8 +333,8 @@ Renamed from Thematic Analysis Canvas in the v0.1 beta: Restore still accepts ba
   `…_texts.json`. Restore asks for the texts file or the original .txt/.docx/.doc (`reconnectTexts()`, matched by
   `textFingerprint()`); unmatched documents are left out only after the user confirms. Add a log key that quotes data to `QUOTING_LOGS`.
 - Deleting a journal entry removes its text but records `log.journalDeleted` (type and date only), which cannot be deleted.
-- Update `state` and re-render first, then persist (`await dbPut…`). A render that lands after the user has
-  started a new text selection would wipe it.
+- Clear a pending text selection before awaiting the save (see `applyCodeToRange`): a render that lands after the user
+  has started a new text selection would wipe it.
 - Escape every user value interpolated into HTML with `escapeHtml()`. Data from outside (Restore) goes through
   `sanitizeProjectData()` first: ids must match `SAFE_ID`, colours `HEX_COLOR`; meta is built from `defaultMeta()`.
 - Exports are built from `getTableSpec(id)`; change the spec, not the renderers separately.

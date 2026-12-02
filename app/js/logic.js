@@ -388,3 +388,125 @@ function mapSpeakerRanges(ptags, map) {
   }
   return out;
 }
+
+// ---- Changes as ops (ARCHITECTURE.md §6) ----
+// An op is { store, put: record } or { store, del: id }; for the project record, { store: 'meta', put: meta }.
+// saveChange (core.js) writes the ops and their log entries in one transaction, then applyOps brings the project in
+// memory up to date: a record already there keeps its object (its content is replaced, so code holding it sees the
+// change), a new one is appended, a deleted one leaves.
+const PROJECT_COLLECTIONS = ['docs', 'segments', 'ptags', 'codes', 'themes', 'participants', 'logs'];
+function applyOps(project, ops) {
+  for (const op of ops) {
+    if (op.store === 'meta') {
+      if (op.put && op.put !== project.meta) { for (const k of Object.keys(project.meta)) delete project.meta[k]; Object.assign(project.meta, op.put); }
+      continue;
+    }
+    const list = project[op.store];
+    if (!Array.isArray(list)) continue;
+    if (op.del !== undefined) {
+      const i = list.findIndex(x => x.id === op.del);
+      if (i >= 0) list.splice(i, 1);
+    } else if (op.put) {
+      const cur = list.find(x => x.id === op.put.id);
+      if (!cur) list.push(op.put);
+      else if (cur !== op.put) { for (const k of Object.keys(cur)) delete cur[k]; Object.assign(cur, op.put); }
+    }
+  }
+  return project;
+}
+const putOps = (store, items) => items.map(put => ({ store, put }));
+const delOps = (store, ids) => ids.map(del => ({ store, del }));
+
+// What points at something gone, as ops (after undo, restore, a correction, a deletion): extracts of a removed
+// document or without any remaining code go; ids of removed codes, themes, extracts and participants are dropped.
+// Pure: the project is not changed.
+function referenceRepairOps(project) {
+  const ops = [];
+  const docIds = new Set(project.docs.map(d => d.id)), codeIds = new Set(project.codes.map(c => c.id));
+  const themeIds = new Set(project.themes.map(t => t.id)), parIds = new Set(project.participants.map(p => p.id));
+  const keptSegs = new Set();
+  for (const s of project.segments) {
+    const kept = (s.codeIds || []).filter(c => codeIds.has(c));
+    if (!docIds.has(s.docId) || !kept.length) { ops.push({ store: 'segments', del: s.id }); continue; }
+    keptSegs.add(s.id);
+    if (kept.length !== s.codeIds.length) ops.push({ store: 'segments', put: { ...s, codeIds: kept } });
+  }
+  for (const t of project.ptags) if (!docIds.has(t.docId) || !parIds.has(t.participantId)) ops.push({ store: 'ptags', del: t.id });
+  for (const c of project.codes) {
+    const kept = (c.themeIds || []).filter(t => themeIds.has(t));
+    if (kept.length !== (c.themeIds || []).length) ops.push({ store: 'codes', put: { ...c, themeIds: kept } });
+  }
+  for (const t of project.themes) {
+    const next = { ...t };
+    let changed = false;
+    if (t.parentId && !themeIds.has(t.parentId)) { next.parentId = null; changed = true; }
+    if (Array.isArray(t.excludedSegIds) && t.excludedSegIds.some(id => !keptSegs.has(id))) { next.excludedSegIds = t.excludedSegIds.filter(id => keptSegs.has(id)); changed = true; }
+    if (changed) ops.push({ store: 'themes', put: next });
+  }
+  for (const d of project.docs) if (d.defaultParticipantId && !parIds.has(d.defaultParticipantId)) ops.push({ store: 'docs', put: { ...d, defaultParticipantId: null } });
+  const links = (project.meta && project.meta.mapLinks) || [];
+  const keptLinks = links.filter(l => themeIds.has(l.from) && themeIds.has(l.to));
+  if (keptLinks.length !== links.length) ops.push({ store: 'meta', put: { ...project.meta, mapLinks: keptLinks } });
+  return ops;
+}
+
+// The ops that undo one step, from its per-item diff ({ coll: Map(id → { b, a }) } with JSON strings; 'meta' by field):
+// an item the step created is removed, one it deleted is put back, one it changed is merged with what happened since
+// (undoMergeItem: later edits win). Pure.
+function undoOps(project, diff) {
+  const ops = [];
+  for (const [coll, d] of Object.entries(diff || {})) {
+    if (coll === 'meta') {
+      const before = {}, after = {}, current = {};
+      for (const [k, { b, a }] of d) {
+        if (b !== undefined) before[k] = JSON.parse(b);
+        if (a !== undefined) after[k] = JSON.parse(a);
+        if (project.meta[k] !== undefined) current[k] = project.meta[k];
+      }
+      const merged = undoMergeItem(before, after, current);
+      const next = { ...project.meta };
+      for (const k of d.keys()) { if (merged[k] === undefined) delete next[k]; else next[k] = merged[k]; }
+      ops.push({ store: 'meta', put: next });
+      continue;
+    }
+    const list = project[coll] || [];
+    for (const [id, { b, a }] of d) {
+      const cur = list.find(x => x.id === id);
+      if (b === undefined) { if (cur) ops.push({ store: coll, del: id }); }
+      else if (a === undefined || !cur) ops.push({ store: coll, put: JSON.parse(b) });
+      else ops.push({ store: coll, put: undoMergeItem(JSON.parse(b), JSON.parse(a), cur) });
+    }
+  }
+  return ops;
+}
+
+// The project as it would be after ops, without touching it: collections the ops touch are copied (records too),
+// the others are shared. For what an entry records about the state after its own change (a structure snapshot).
+function projectAfter(project, ops) {
+  const touched = new Set(ops.map(o => o.store));
+  const out = { meta: touched.has('meta') ? { ...project.meta } : project.meta };
+  for (const c of PROJECT_COLLECTIONS) out[c] = touched.has(c) ? (project[c] || []).map(x => ({ ...x })) : project[c] || [];
+  return applyOps(out, ops.map(o => (o.put ? { ...o, put: { ...o.put } } : o)));
+}
+
+// The theme structure at a moment (journal notes, status changes, deletions): themes and subthemes with their codes
+// and how many extracts each code has, the codes in no theme, and overall counts. No extract text.
+function structureSnapshot(project) {
+  const order = (a, b) => (a.order ?? a.createdAt) - (b.order ?? b.createdAt);
+  const nSeg = new Map();
+  for (const s of project.segments) for (const c of s.codeIds) nSeg.set(c, (nSeg.get(c) || 0) + 1);
+  const codeRef = c => ({ id: c.id, name: c.name, n: nSeg.get(c.id) || 0 });
+  const themeIds = new Set(project.themes.map(t => t.id));
+  const themes = [];
+  for (const t of project.themes.filter(x => !x.parentId).sort(order)) {
+    themes.push({ id: t.id, name: t.name, parentId: null, status: t.status, definition: t.definition || '', codes: codesForThemeOf(project, t.id, false).map(codeRef) });
+    for (const s of project.themes.filter(x => x.parentId === t.id).sort(order)) {
+      themes.push({ id: s.id, name: s.name, parentId: t.id, status: s.status, definition: s.definition || '', codes: codesForThemeOf(project, s.id, false).map(codeRef) });
+    }
+  }
+  return {
+    themes,
+    unassigned: [...project.codes].sort(order).filter(c => !(c.themeIds || []).some(t => themeIds.has(t))).map(codeRef),
+    counts: { docs: project.docs.length, segments: project.segments.length, codes: project.codes.length, themes: project.themes.length }
+  };
+}

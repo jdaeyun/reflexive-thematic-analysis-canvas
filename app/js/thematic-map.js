@@ -177,7 +177,8 @@ function renderThemeMap() {
     mapUi.drag = null;
     if (!d || !d.moved) return;
     renderThemeMap();
-    await dbPutMany('themes', [d.t, ...(d.subStart || []).map(x => x[0])]);
+    // a drag moves the boxes in memory as it goes (ARCHITECTURE.md §6); positions are layout: no entry
+    await saveChange(putOps('themes', [d.t, ...(d.subStart || []).map(x => x[0])].map(x => ({ ...x }))));
   });
   svgEl.querySelectorAll('.map-link').forEach(g => g.addEventListener('click', (e) => openLinkEditor(g.dataset.link, e)));
 }
@@ -189,10 +190,9 @@ async function onMapLinkClick(themeId) {
   mapUi.linkFrom = null;
   if (mapLinks().some(l => (l.from === from && l.to === to) || (l.from === to && l.to === from))) { showToast(tr('map.linkExists')); renderThemeMap(); return; }
   const link = { id: uid('lnk'), from, to, label: '' };
-  mapLinks().push(link);
+  await saveChange([{ store: 'meta', put: { ...state.meta, mapLinks: [...mapLinks(), link] } }],
+    { category: 'themes', ak: 'log.mapLinked', ap: { a: themeById(from)?.name || '', b: themeById(to)?.name || '' } });
   renderThemeMap();
-  await saveMeta();
-  await recordLog({ category: 'themes', ak: 'log.mapLinked', ap: { a: themeById(from)?.name || '', b: themeById(to)?.name || '' } });
   openLinkEditor(link.id);
 }
 
@@ -220,19 +220,17 @@ function openLinkEditor(linkId, ev) {
     pop.classList.add('hidden');
     if (v === (l.label || '')) return;
     const before = l.label || '';
-    l.label = v;
+    await saveChange([{ store: 'meta', put: { ...state.meta, mapLinks: mapLinks().map(x => (x.id === l.id ? { ...x, label: v } : x)) } }],
+      { category: 'themes', ak: 'log.mapLabel', ap: { a, b }, from: before, to: v });
     renderThemeMap();
-    await saveMeta();
-    await recordLog({ category: 'themes', ak: 'log.mapLabel', ap: { a, b }, from: before, to: v });
   };
   pop.querySelector('#mapLinkOk').onclick = save;
   input.onkeydown = (e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') pop.classList.add('hidden'); };
   pop.querySelector('#mapLinkDelete').onclick = async () => {
     pop.classList.add('hidden');
-    state.meta.mapLinks = mapLinks().filter(x => x.id !== l.id);
+    await saveChange([{ store: 'meta', put: { ...state.meta, mapLinks: mapLinks().filter(x => x.id !== l.id) } }],
+      { category: 'themes', ak: 'log.mapUnlinked', ap: { a, b }, detail: l.label || '' });
     renderThemeMap();
-    await saveMeta();
-    await recordLog({ category: 'themes', ak: 'log.mapUnlinked', ap: { a, b }, detail: l.label || '' });
   };
 }
 
@@ -279,9 +277,8 @@ function setupMapEvents() {
   document.getElementById('mapResetBtn').onclick = async () => {
     if (!confirm(tr('map.confirmReset'))) return;
     const changed = state.themes.filter(t => Number.isFinite(t.mapX) || Number.isFinite(t.mapY));
-    for (const t of changed) { delete t.mapX; delete t.mapY; }
+    await saveChange(putOps('themes', changed.map(({ mapX, mapY, ...t }) => t))); // layout: no entry
     renderThemeMap();
-    await dbPutMany('themes', changed);
   };
   document.addEventListener('pointerdown', (e) => {
     const pop = document.getElementById('mapLinkPopover');

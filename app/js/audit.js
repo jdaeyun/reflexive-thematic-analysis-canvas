@@ -107,11 +107,11 @@ function renderAuditView() {
     if (!confirm(tr('audit.confirmDelete'))) return;
     const gone = state.logs.find(l => l.id === b.dataset.log);
     pushUndo(['undo.deleteJournal', {}], ['logs']);
-    state.logs = state.logs.filter(l => l.id !== b.dataset.log);
-    commitUndo();
-    await dbDelete('logs', b.dataset.log);
     // The note itself is gone, but not silently: the record keeps that a note of this type and date was removed
-    if (gone) await recordLog({ category: 'journal', ak: 'log.journalDeleted', ap: { type: gone.ak || '', time: gone.ts } });
+    // (and keeps it after Undo too, which brings the note back)
+    const kept = await saveChange([{ store: 'logs', del: b.dataset.log }],
+      gone ? { category: 'journal', ak: 'log.journalDeleted', ap: { type: gone.ak || '', time: gone.ts } } : []);
+    commitUndo({ keep: kept.map(e => e.id) });
     updateAuditBadge();
     renderAuditView();
   });
@@ -128,7 +128,7 @@ async function addJournalEntry() {
   const ta = document.getElementById('journalText');
   const text = ta.value.trim();
   if (!journalHasText(ta)) { ta.focus(); return; }
-  await recordLog({ category: 'journal', ak: `jt.${type}`, detail: text, snapshot: takeSnapshot() });
+  await saveChange([], { category: 'journal', ak: `jt.${type}`, detail: text, snapshot: takeSnapshot() });
   ta.value = '';
   growTextarea(ta);
   renderAuditView();

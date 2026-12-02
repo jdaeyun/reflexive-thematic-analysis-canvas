@@ -209,6 +209,7 @@ I18N.en = {
   'log.d.revised': 'Changes: {edits} · extracts with changed wording: {changed} · extracts removed: {lost}',
   'log.integrityRepaired': 'Repaired {n} broken link(s) in the project (records that pointed at something no longer there)',
   'integrity.problems': '{n} problem(s) found in the project data (details in the browser console). Please make a backup and report it on GitHub.',
+  'log.keySet': 'Marked an extract as a key extract (★)', 'log.keyUnset': 'Unmarked a key extract (★)',
   'restore.failed': 'The backup could not be written to this browser ({error}). Nothing was changed: your current project is still here.', 'reset.failed': 'The project could not be reset ({error}). Nothing was changed.',
   'restore.invalidJson': 'This is not a valid JSON file.', 'restore.notBackup': 'This file is not a Reflexive Thematic Analysis Canvas backup.',
   'restore.confirm': 'Replace the current project with “{name}”? The current project in this browser is overwritten.', 'toast.restored': 'Project restored',

@@ -331,207 +331,215 @@ async function importQdpx(file) {
   const origin = project.getAttribute('origin') || '?';
   if (!confirm(tr('refi.confirm', { name: pname, origin, d: sources.length, c: allCodes.length, p: cases.length, other: otherSources }))) return false;
 
-  pushUndo(['undo.refiImport', { file: file.name }], ['docs', 'segments', 'ptags', 'codes', 'themes', 'participants']);
-
-  // ---- Codes (flattened; names made unique with their parent's name) ----
-  const codeMap = new Map(); // REFI guid → our code id
-  const newCodes = [];
-  const takenNames = new Map(state.codes.map(c => [c.name.toLowerCase(), c]));
-  const importedNames = new Set();
-  for (const item of allCodes) {
-    if (item.el.getAttribute('isCodable') === 'false') continue; // a folder only: becomes a theme below
-    let name = item.name;
-    if (importedNames.has(name.toLowerCase()) && item.parent) name = `${item.parent.name} / ${name}`;
-    importedNames.add(name.toLowerCase());
-    let code = takenNames.get(name.toLowerCase());
-    if (!code) {
-      const color = /^#[0-9a-f]{6}$/i.test(item.el.getAttribute('color') || '') ? item.el.getAttribute('color').toLowerCase() : nextCodeColor();
-      code = { id: uid('code'), name, description: kidText(item.el, 'Description'), color, themeIds: [], createdAt: Date.now(), order: state.codes.length };
-      state.codes.push(code);
-      takenNames.set(name.toLowerCase(), code);
-      newCodes.push(code);
-    }
-    codeMap.set(item.guid, code.id);
-  }
-
-  // ---- Candidate themes: Sets of codes, and code folders (codes with child codes) from other software ----
-  const newThemes = [];
-  const themeByName = new Map(state.themes.filter(t => !t.parentId).map(t => [t.name.toLowerCase(), t]));
-  const makeTheme = (name, parentId, definition = '') => {
-    const key = name.toLowerCase();
-    if (!parentId && themeByName.has(key)) return themeByName.get(key);
-    const t = { id: uid('thm'), name, parentId, status: 'candidate', definition, reviewNote: '', order: sortedThemes(parentId).length + newThemes.filter(x => x.parentId === parentId).length, createdAt: Date.now() };
-    state.themes.push(t);
-    newThemes.push(t);
-    if (!parentId) themeByName.set(key, t);
-    return t;
-  };
-  const putInTheme = (codeId, themeId) => { const c = codeById(codeId); if (c && !c.themeIds.includes(themeId)) c.themeIds.push(themeId); };
-  const descendants = (item) => item.children.flatMap(ch => [ch, ...descendants(ch)]);
-
-  // A top-level folder becomes a theme (with its direct codes), a second-level folder a subtheme (with every
-  // code below it). The folder code joins too unless it is marked as not codable.
-  const codable = item => item.el.getAttribute('isCodable') !== 'false';
-  for (const item of allCodes.filter(i => i.depth === 0 && i.children.length)) {
-    const t = makeTheme(item.name, null);
-    for (const m of [item, ...item.children.filter(ch => !ch.children.length)]) if (m === item ? codable(m) : true) putInTheme(codeMap.get(m.guid), t.id);
-    for (const sub of item.children.filter(ch => ch.children.length)) {
-      const st = makeTheme(sub.name, t.id);
-      for (const m of [sub, ...descendants(sub)]) if (m === sub ? codable(m) : true) putInTheme(codeMap.get(m.guid), st.id);
-    }
-  }
-  // Sets of codes: themes, or subthemes when named “Theme › Subtheme” (as exported by this app)
-  for (const set of sets) {
-    const full = (set.getAttribute('name') || '').trim();
-    if (!full) continue;
-    const members = kids(set, 'MemberCode').map(m => codeMap.get(m.getAttribute('targetGUID'))).filter(Boolean);
-    const narrNotes = kids(set, 'MemberNote').map(m => notesByGuid.get(m.getAttribute('targetGUID'))).filter(Boolean);
-    if (!members.length && !narrNotes.length) continue; // sets of documents or cases are not themes
-    const cut = full.indexOf(SUBTHEME_SEP);
-    let t;
-    if (cut > 0 && themeByName.has(full.slice(0, cut).toLowerCase())) t = makeTheme(full.slice(cut + SUBTHEME_SEP.length), themeByName.get(full.slice(0, cut).toLowerCase()).id, kidText(set, 'Description'));
-    else t = makeTheme(full, null, kidText(set, 'Description'));
-    if (!t.definition && kidText(set, 'Description')) t.definition = kidText(set, 'Description');
-    for (const cid of members) putInTheme(cid, t.id);
-    const texts = [];
-    for (const n of narrNotes) { usedNotes.add(n.getAttribute('guid')); const tx = await noteText(n); if (tx) texts.push(tx); }
-    if (texts.length) t.narrative = [t.narrative, ...texts].filter(Boolean).join('\n\n');
-  }
-
-  // ---- Sources, coded extracts ----
-  const docMap = new Map(); // REFI guid → { doc, cp }
-  const selMap = new Map(); // selection guid → { docId, s, e }
-  const newDocs = [], newSegs = [];
-  let skipped = otherSources;
-  for (const src of sources) {
-    let text = '';
-    const inline = kid(src, 'PlainTextContent');
-    if (inline) text = inline.textContent;
-    else {
-      const path = src.getAttribute('plainTextPath') || '';
-      const entry = path.startsWith('internal://') ? entries.get(`sources/${path.slice(11)}`.toLowerCase()) : null;
-      if (!entry) { skipped++; continue; }
-      text = new TextDecoder('utf-8').decode(await entry.read());
-    }
-    text = text.replace(/^﻿/, '');
-    if (!text.trim()) { skipped++; continue; }
-    // Keep the text exactly as it is (positions point into it); one block per non-empty line
-    const blocks = [];
-    let pos = 0;
-    for (const line of text.split('\n')) {
-      const e = pos + line.replace(/\r$/, '').length;
-      if (line.trim()) blocks.push({ s: pos, e, label: '' });
-      pos += line.length + 1;
-    }
-    const name = (src.getAttribute('name') || '').trim() || file.name;
-    const doc = { id: uid('doc'), name, kind: 'txt', encoding: 'REFI-QDA (.qdpx)', text, blocks, defaultParticipantId: null, note: '', createdAt: tsOf(src.getAttribute('creationDateTime')) };
-    const noteTexts = [];
-    for (const nr of kids(src, 'NoteRef')) {
-      const g = nr.getAttribute('targetGUID');
-      usedNotes.add(g);
-      const tx = await noteText(notesByGuid.get(g));
-      if (tx) noteTexts.push(tx);
-    }
-    doc.note = noteTexts.join('\n\n');
-    const cp = cpConverter(text);
-    docMap.set(src.getAttribute('guid'), { doc });
-    newDocs.push(doc);
-    const byRange = new Map();
-    for (const sel of kids(src, 'PlainTextSelection')) {
-      let s = cp.fromCp(Number(sel.getAttribute('startPosition')));
-      let e = cp.fromCp(Number(sel.getAttribute('endPosition')));
-      if (!(e > s)) continue;
-      s = Math.max(0, s); e = Math.min(text.length, e);
-      selMap.set(sel.getAttribute('guid'), { docId: doc.id, s, e });
-      const codeIds = kids(sel, 'Coding').map(c => codeMap.get(kid(c, 'CodeRef')?.getAttribute('targetGUID'))).filter(Boolean);
-      for (const nr of kids(sel, 'NoteRef')) usedNotes.add(nr.getAttribute('targetGUID'));
-      const memoParts = [kidText(sel, 'Description')];
-      for (const nr of kids(sel, 'NoteRef')) memoParts.push(await noteText(notesByGuid.get(nr.getAttribute('targetGUID'))));
-      if (!codeIds.length) continue; // an uncoded selection may still mark a speaker (see Cases)
-      const key = `${s}:${e}`;
-      let seg = byRange.get(key);
-      if (!seg) {
-        const firstCoding = kid(sel, 'Coding');
-        seg = { id: uid('seg'), docId: doc.id, s, e, text: text.slice(s, e), codeIds: [], memo: '', key: false, createdBy: userName(sel.getAttribute('creatingUser') || firstCoding?.getAttribute('creatingUser')), createdAt: tsOf(sel.getAttribute('creationDateTime')) };
-        byRange.set(key, seg);
-        newSegs.push(seg);
+  // The import is built inside `state` (it looks up what it has already added as it goes) and stored in one transaction
+  // at the end; if that fails, `state` goes back to what it was (ARCHITECTURE.md §6)
+  const IMPORT_STORES = ['docs', 'segments', 'ptags', 'codes', 'themes', 'participants'];
+  const saved = Object.fromEntries(IMPORT_STORES.map(c => [c, structuredClone(state[c])]));
+  pushUndo(['undo.refiImport', { file: file.name }], IMPORT_STORES);
+  let stored = false;
+  try {
+    // ---- Codes (flattened; names made unique with their parent's name) ----
+    const codeMap = new Map(); // REFI guid → our code id
+    const newCodes = [];
+    const takenNames = new Map(state.codes.map(c => [c.name.toLowerCase(), c]));
+    const importedNames = new Set();
+    for (const item of allCodes) {
+      if (item.el.getAttribute('isCodable') === 'false') continue; // a folder only: becomes a theme below
+      let name = item.name;
+      if (importedNames.has(name.toLowerCase()) && item.parent) name = `${item.parent.name} / ${name}`;
+      importedNames.add(name.toLowerCase());
+      let code = takenNames.get(name.toLowerCase());
+      if (!code) {
+        const color = /^#[0-9a-f]{6}$/i.test(item.el.getAttribute('color') || '') ? item.el.getAttribute('color').toLowerCase() : nextCodeColor();
+        code = { id: uid('code'), name, description: kidText(item.el, 'Description'), color, themeIds: [], createdAt: Date.now(), order: state.codes.length };
+        state.codes.push(code);
+        takenNames.set(name.toLowerCase(), code);
+        newCodes.push(code);
       }
-      for (const c of codeIds) if (!seg.codeIds.includes(c)) seg.codeIds.push(c);
-      seg.memo = [seg.memo, ...memoParts].map(x => (x || '').trim()).filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join('\n');
+      codeMap.set(item.guid, code.id);
     }
-  }
-  state.docs.push(...newDocs);
-  state.segments.push(...newSegs);
 
-  // ---- Cases → participants; whole documents → default participant; selections → speaker tags ----
-  const sourceCases = new Map(); // doc id → [participant id]
-  const newPtags = [];
-  const varNames = new Map(kids(kid(project, 'Variables'), 'Variable').map(v => [v.getAttribute('guid'), v.getAttribute('name') || '']));
-  for (const cs of cases) {
-    const label = (cs.getAttribute('name') || '').trim();
-    if (!label) continue;
-    const attrs = {};
-    for (const vv of kids(cs, 'VariableValue')) {
-      const key = varNames.get(kid(vv, 'VariableRef')?.getAttribute('targetGUID'));
-      const valEl = [...vv.children].find(x => x.localName.endsWith('Value'));
-      if (key && valEl) attrs[key] = valEl.textContent.trim();
-    }
-    const p = await ensureParticipant(label, attrs);
-    if (/interviewer|moderator|聞き手|インタビュアー|司会/i.test(kidText(cs, 'Description'))) p.role = 'interviewer';
-    for (const sr of kids(cs, 'SourceRef')) {
-      const d = docMap.get(sr.getAttribute('targetGUID'))?.doc;
-      if (!d) continue;
-      if (!sourceCases.has(d.id)) sourceCases.set(d.id, []);
-      sourceCases.get(d.id).push(p.id);
-    }
-    for (const sr of kids(cs, 'SelectionRef')) {
-      const r = selMap.get(sr.getAttribute('targetGUID'));
-      if (r) newPtags.push({ id: uid('pt'), docId: r.docId, s: r.s, e: r.e, participantId: p.id });
-    }
-  }
-  for (const [docId, pids] of sourceCases) {
-    const d = docById(docId);
-    if (d && pids.length === 1) d.defaultParticipantId = pids[0];
-  }
-  // One participant per character: a later tag cuts earlier overlapping ones
-  newPtags.sort((a, b) => a.s - b.s || (b.e - b.s) - (a.e - a.s));
-  const ptags = [];
-  for (const t of newPtags) {
-    const cut = [];
-    for (const x of ptags) {
-      if (x.docId !== t.docId || x.e <= t.s || x.s >= t.e) { cut.push(x); continue; }
-      if (x.s < t.s) cut.push({ ...x, id: uid('pt'), e: t.s });
-      if (x.e > t.e) cut.push({ ...x, id: uid('pt'), s: t.e });
-    }
-    cut.push(t);
-    ptags.length = 0; ptags.push(...cut);
-  }
-  state.ptags.push(...ptags);
+    // ---- Candidate themes: Sets of codes, and code folders (codes with child codes) from other software ----
+    const newThemes = [];
+    const themeByName = new Map(state.themes.filter(t => !t.parentId).map(t => [t.name.toLowerCase(), t]));
+    const makeTheme = (name, parentId, definition = '') => {
+      const key = name.toLowerCase();
+      if (!parentId && themeByName.has(key)) return themeByName.get(key);
+      const t = { id: uid('thm'), name, parentId, status: 'candidate', definition, reviewNote: '', order: sortedThemes(parentId).length + newThemes.filter(x => x.parentId === parentId).length, createdAt: Date.now() };
+      state.themes.push(t);
+      newThemes.push(t);
+      if (!parentId) themeByName.set(key, t);
+      return t;
+    };
+    const putInTheme = (codeId, themeId) => { const c = codeById(codeId); if (c && !c.themeIds.includes(themeId)) c.themeIds.push(themeId); };
+    const descendants = (item) => item.children.flatMap(ch => [ch, ...descendants(ch)]);
 
-  // ---- Save ----
-  await dbPutMany('codes', state.codes);
-  await dbPutMany('themes', newThemes);
-  await dbPutMany('docs', newDocs);
-  await dbPutMany('segments', newSegs);
-  await dbPutMany('ptags', ptags);
-  await dbPutMany('participants', state.participants);
-  commitUndo();
-  await recordLog({ category: 'import', ak: 'log.refiImported', ap: { file: file.name }, dk: 'log.d.refiImported', dp: { origin, d: newDocs.length, x: newSegs.length, c: newCodes.length, t: newThemes.length } });
+    // A top-level folder becomes a theme (with its direct codes), a second-level folder a subtheme (with every
+    // code below it). The folder code joins too unless it is marked as not codable.
+    const codable = item => item.el.getAttribute('isCodable') !== 'false';
+    for (const item of allCodes.filter(i => i.depth === 0 && i.children.length)) {
+      const t = makeTheme(item.name, null);
+      for (const m of [item, ...item.children.filter(ch => !ch.children.length)]) if (m === item ? codable(m) : true) putInTheme(codeMap.get(m.guid), t.id);
+      for (const sub of item.children.filter(ch => ch.children.length)) {
+        const st = makeTheme(sub.name, t.id);
+        for (const m of [sub, ...descendants(sub)]) if (m === sub ? codable(m) : true) putInTheme(codeMap.get(m.guid), st.id);
+      }
+    }
+    // Sets of codes: themes, or subthemes when named “Theme › Subtheme” (as exported by this app)
+    for (const set of sets) {
+      const full = (set.getAttribute('name') || '').trim();
+      if (!full) continue;
+      const members = kids(set, 'MemberCode').map(m => codeMap.get(m.getAttribute('targetGUID'))).filter(Boolean);
+      const narrNotes = kids(set, 'MemberNote').map(m => notesByGuid.get(m.getAttribute('targetGUID'))).filter(Boolean);
+      if (!members.length && !narrNotes.length) continue; // sets of documents or cases are not themes
+      const cut = full.indexOf(SUBTHEME_SEP);
+      let t;
+      if (cut > 0 && themeByName.has(full.slice(0, cut).toLowerCase())) t = makeTheme(full.slice(cut + SUBTHEME_SEP.length), themeByName.get(full.slice(0, cut).toLowerCase()).id, kidText(set, 'Description'));
+      else t = makeTheme(full, null, kidText(set, 'Description'));
+      if (!t.definition && kidText(set, 'Description')) t.definition = kidText(set, 'Description');
+      for (const cid of members) putInTheme(cid, t.id);
+      const texts = [];
+      for (const n of narrNotes) { usedNotes.add(n.getAttribute('guid')); const tx = await noteText(n); if (tx) texts.push(tx); }
+      if (texts.length) t.narrative = [t.narrative, ...texts].filter(Boolean).join('\n\n');
+    }
 
-  // Memos not attached to anything become journal entries (marked as imported)
-  for (const [g, n] of notesByGuid) {
-    if (usedNotes.has(g)) continue;
-    const tx = await noteText(n);
-    if (!tx) continue;
-    const head = tr('refi.importedNote', { name: n.getAttribute('name') || '', date: (n.getAttribute('creationDateTime') || '').slice(0, 10), origin });
-    await recordLog({ category: 'journal', ak: 'jt.memo', detail: `${head}\n\n${tx}` });
+    // ---- Sources, coded extracts ----
+    const docMap = new Map(); // REFI guid → { doc, cp }
+    const selMap = new Map(); // selection guid → { docId, s, e }
+    const newDocs = [], newSegs = [];
+    let skipped = otherSources;
+    for (const src of sources) {
+      let text = '';
+      const inline = kid(src, 'PlainTextContent');
+      if (inline) text = inline.textContent;
+      else {
+        const path = src.getAttribute('plainTextPath') || '';
+        const entry = path.startsWith('internal://') ? entries.get(`sources/${path.slice(11)}`.toLowerCase()) : null;
+        if (!entry) { skipped++; continue; }
+        text = new TextDecoder('utf-8').decode(await entry.read());
+      }
+      text = text.replace(/^﻿/, '');
+      if (!text.trim()) { skipped++; continue; }
+      // Keep the text exactly as it is (positions point into it); one block per non-empty line
+      const blocks = [];
+      let pos = 0;
+      for (const line of text.split('\n')) {
+        const e = pos + line.replace(/\r$/, '').length;
+        if (line.trim()) blocks.push({ s: pos, e, label: '' });
+        pos += line.length + 1;
+      }
+      const name = (src.getAttribute('name') || '').trim() || file.name;
+      const doc = { id: uid('doc'), name, kind: 'txt', encoding: 'REFI-QDA (.qdpx)', text, blocks, defaultParticipantId: null, note: '', createdAt: tsOf(src.getAttribute('creationDateTime')) };
+      const noteTexts = [];
+      for (const nr of kids(src, 'NoteRef')) {
+        const g = nr.getAttribute('targetGUID');
+        usedNotes.add(g);
+        const tx = await noteText(notesByGuid.get(g));
+        if (tx) noteTexts.push(tx);
+      }
+      doc.note = noteTexts.join('\n\n');
+      const cp = cpConverter(text);
+      docMap.set(src.getAttribute('guid'), { doc });
+      newDocs.push(doc);
+      const byRange = new Map();
+      for (const sel of kids(src, 'PlainTextSelection')) {
+        let s = cp.fromCp(Number(sel.getAttribute('startPosition')));
+        let e = cp.fromCp(Number(sel.getAttribute('endPosition')));
+        if (!(e > s)) continue;
+        s = Math.max(0, s); e = Math.min(text.length, e);
+        selMap.set(sel.getAttribute('guid'), { docId: doc.id, s, e });
+        const codeIds = kids(sel, 'Coding').map(c => codeMap.get(kid(c, 'CodeRef')?.getAttribute('targetGUID'))).filter(Boolean);
+        for (const nr of kids(sel, 'NoteRef')) usedNotes.add(nr.getAttribute('targetGUID'));
+        const memoParts = [kidText(sel, 'Description')];
+        for (const nr of kids(sel, 'NoteRef')) memoParts.push(await noteText(notesByGuid.get(nr.getAttribute('targetGUID'))));
+        if (!codeIds.length) continue; // an uncoded selection may still mark a speaker (see Cases)
+        const key = `${s}:${e}`;
+        let seg = byRange.get(key);
+        if (!seg) {
+          const firstCoding = kid(sel, 'Coding');
+          seg = { id: uid('seg'), docId: doc.id, s, e, text: text.slice(s, e), codeIds: [], memo: '', key: false, createdBy: userName(sel.getAttribute('creatingUser') || firstCoding?.getAttribute('creatingUser')), createdAt: tsOf(sel.getAttribute('creationDateTime')) };
+          byRange.set(key, seg);
+          newSegs.push(seg);
+        }
+        for (const c of codeIds) if (!seg.codeIds.includes(c)) seg.codeIds.push(c);
+        seg.memo = [seg.memo, ...memoParts].map(x => (x || '').trim()).filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join('\n');
+      }
+    }
+    state.docs.push(...newDocs);
+    state.segments.push(...newSegs);
+
+    // ---- Cases → participants; whole documents → default participant; selections → speaker tags ----
+    const sourceCases = new Map(); // doc id → [participant id]
+    const newPtags = [];
+    const varNames = new Map(kids(kid(project, 'Variables'), 'Variable').map(v => [v.getAttribute('guid'), v.getAttribute('name') || '']));
+    for (const cs of cases) {
+      const label = (cs.getAttribute('name') || '').trim();
+      if (!label) continue;
+      const attrs = {};
+      for (const vv of kids(cs, 'VariableValue')) {
+        const key = varNames.get(kid(vv, 'VariableRef')?.getAttribute('targetGUID'));
+        const valEl = [...vv.children].find(x => x.localName.endsWith('Value'));
+        if (key && valEl) attrs[key] = valEl.textContent.trim();
+      }
+      const p = applyOps(state, [{ store: 'participants', put: participantRecord(label, attrs) }]).participants.find(x => x.label === label);
+      if (/interviewer|moderator|聞き手|インタビュアー|司会/i.test(kidText(cs, 'Description'))) p.role = 'interviewer';
+      for (const sr of kids(cs, 'SourceRef')) {
+        const d = docMap.get(sr.getAttribute('targetGUID'))?.doc;
+        if (!d) continue;
+        if (!sourceCases.has(d.id)) sourceCases.set(d.id, []);
+        sourceCases.get(d.id).push(p.id);
+      }
+      for (const sr of kids(cs, 'SelectionRef')) {
+        const r = selMap.get(sr.getAttribute('targetGUID'));
+        if (r) newPtags.push({ id: uid('pt'), docId: r.docId, s: r.s, e: r.e, participantId: p.id });
+      }
+    }
+    for (const [docId, pids] of sourceCases) {
+      const d = docById(docId);
+      if (d && pids.length === 1) d.defaultParticipantId = pids[0];
+    }
+    // One participant per character: a later tag cuts earlier overlapping ones
+    newPtags.sort((a, b) => a.s - b.s || (b.e - b.s) - (a.e - a.s));
+    const ptags = [];
+    for (const t of newPtags) {
+      const cut = [];
+      for (const x of ptags) {
+        if (x.docId !== t.docId || x.e <= t.s || x.s >= t.e) { cut.push(x); continue; }
+        if (x.s < t.s) cut.push({ ...x, id: uid('pt'), e: t.s });
+        if (x.e > t.e) cut.push({ ...x, id: uid('pt'), s: t.e });
+      }
+      cut.push(t);
+      ptags.length = 0; ptags.push(...cut);
+    }
+    state.ptags.push(...ptags);
+
+    // ---- Save: records and entries in one transaction ----
+    const logEntries = [{ category: 'import', ak: 'log.refiImported', ap: { file: file.name }, dk: 'log.d.refiImported', dp: { origin, d: newDocs.length, x: newSegs.length, c: newCodes.length, t: newThemes.length } }];
+    // Memos not attached to anything become journal entries (marked as imported)
+    for (const [g, n] of notesByGuid) {
+      if (usedNotes.has(g)) continue;
+      const tx = await noteText(n);
+      if (!tx) continue;
+      const head = tr('refi.importedNote', { name: n.getAttribute('name') || '', date: (n.getAttribute('creationDateTime') || '').slice(0, 10), origin });
+      logEntries.push({ category: 'journal', ak: 'jt.memo', detail: `${head}\n\n${tx}` });
+    }
+    // existing codes and themes may have gained themes, a definition or a narrative: all are written
+    await saveChange([...putOps('codes', state.codes), ...putOps('themes', state.themes), ...putOps('docs', newDocs), ...putOps('segments', newSegs),
+      ...putOps('ptags', ptags), ...putOps('participants', state.participants)], logEntries);
+    stored = true;
+    commitUndo();
+    state.activeDocId = newDocs[0]?.id || state.activeDocId;
+    state.activeSegId = null;
+    renderAll();
+    showToast(tr('refi.imported', { d: newDocs.length, x: newSegs.length, c: newCodes.length, t: newThemes.length }) + (skipped ? ` ${tr('refi.skippedSources', { n: skipped })}` : ''), 'success');
+    return true;
+  } catch (e) {
+    if (stored) throw e;
+    for (const c of IMPORT_STORES) state[c] = saved[c];
+    state.undoStack.pop();
+    updateUndoButton();
+    throw e;
   }
-
-  state.activeDocId = newDocs[0]?.id || state.activeDocId;
-  state.activeSegId = null;
-  renderAll();
-  showToast(tr('refi.imported', { d: newDocs.length, x: newSegs.length, c: newCodes.length, t: newThemes.length }) + (skipped ? ` ${tr('refi.skippedSources', { n: skipped })}` : ''), 'success');
-  return true;
 }
 
 function setupRefiEvents() {
