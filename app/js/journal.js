@@ -27,13 +27,7 @@ function diffSnapshot(snap) {
     if (n.name !== t.name) out.renamed.push(`${t.name} → ${n.name}`);
     if (n.status !== t.status) out.status.push(`${n.name}: ${statusLabel(t.status)} → ${statusLabel(n.status)}`);
   }
-  const placement = s => {
-    const m = new Map();
-    for (const t of s.themes) for (const c of t.codes) m.set(c.id, [...(m.get(c.id) || []), t.id].sort().join(','));
-    for (const c of s.unassigned) m.set(c.id, '');
-    return m;
-  };
-  const a = placement(snap), b = placement(now);
+  const a = snapshotPlacement(snap), b = snapshotPlacement(now);
   for (const [id, where] of b) {
     if (!a.has(id)) out.codesAdded++;
     else if (a.get(id) !== where) out.moved++;

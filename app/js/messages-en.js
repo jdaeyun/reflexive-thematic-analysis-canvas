@@ -201,7 +201,7 @@ I18N.en = {
   'revise.needText': 'Choose a .txt, .docx or .doc file.',
   'revise.same': 'The chosen file has the same text: nothing to change.',
   'revise.tooDifferent': 'The texts differ too much to carry the coding over safely. Import the file as a new document instead.',
-  'revise.w.memo': 'Memo on “{text}”', 'revise.w.docNote': 'Familiarisation note on {doc}', 'revise.w.code': 'Description of the code “{code}”',
+  'revise.w.memo': 'Memo on “{text}”', 'revise.w.docNote': 'Familiarisation note on {doc}', 'revise.w.code': 'Description of the code “{code}”', 'revise.w.codeName': 'Name of the code “{code}”', 'revise.w.themeName': 'Name of the theme “{theme}”', 'revise.w.participant': 'Participant label “{label}”',
   'revise.w.theme.definition': 'Definition of “{theme}”', 'revise.w.theme.reviewNote': 'Review note on “{theme}”', 'revise.w.theme.narrative': 'Analytic narrative of “{theme}”',
   'revise.w.meta.storyline': 'Overview of the analysis', 'revise.w.meta.conclusions': 'General discussion', 'revise.w.meta.dataPrep': 'Data preparation',
   'revise.w.journal': 'Journal entry of {time}', 'revise.w.reason': 'Reason given on {time}',

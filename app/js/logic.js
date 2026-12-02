@@ -27,7 +27,7 @@ function textToDoc(raw) {
   const lines = String(raw).normalize('NFC')
     .replace(/\r\n?/g, '\n')
     .replace(/[\u000b\u000c\u2028\u2029]/g, '\n')
-    .replace(/ /g, ' ')
+    .replace(/\u00A0/g, ' ')
     .split('\n')
     .map(l => l.replace(/[\t ]+$/g, ''))
     .filter(l => l.trim() !== '');
@@ -93,6 +93,7 @@ function upgradeProjectData(input) {
   if (!input || typeof input !== 'object' || !PROJECT_APPS.includes(input.app)) return { error: 'notBackup' };
   const from = Number.isInteger(input.format) ? input.format : Number.isInteger(input.schema) ? input.schema : 1;
   if (from > PROJECT_FORMAT) return { error: 'newer', format: from };
+  if (from < 1) return { error: 'notBackup' }; // there has never been a format below 1
   let data = JSON.parse(JSON.stringify(input));
   for (let f = from; f < PROJECT_FORMAT; f++) data = FORMAT_STEPS[f](data);
   data.format = PROJECT_FORMAT;
@@ -305,9 +306,10 @@ function changedFragments(oldText, newText, ops) {
 // An extract coded with one of a theme's own codes belongs to it unless the researcher left it out of that theme
 // (theme.excludedSegIds — a review decision, logged). With includeSub, a subtheme's extracts follow the subtheme's own
 // decisions. Every list, count and export of a theme goes through these.
-function themeAndDescendantIdsOf(project, themeId) {
+function themeAndDescendantIdsOf(project, themeId, seen = new Set()) {
+  seen.add(themeId); // a cycle in parentId (only in damaged data) cannot loop forever
   const out = [themeId];
-  for (const t of project.themes) if (t.parentId === themeId && t.id !== themeId) out.push(...themeAndDescendantIdsOf(project, t.id));
+  for (const t of project.themes) if (t.parentId === themeId && !seen.has(t.id)) out.push(...themeAndDescendantIdsOf(project, t.id, seen));
   return out;
 }
 function codesForThemeOf(project, themeId, includeSub = true) {
@@ -444,13 +446,47 @@ function referenceRepairOps(project) {
   const docIds = new Set(project.docs.map(d => d.id)), codeIds = new Set(project.codes.map(c => c.id));
   const themeIds = new Set(project.themes.map(t => t.id)), parIds = new Set(project.participants.map(p => p.id));
   const keptSegs = new Set();
+  // Two extracts on the same range (e.g. one put back by Undo after the same text was coded again) become one: the
+  // earlier keeps its id and gains the other's codes, memo and ★; themes that left the later one out now leave it out
+  const byRange = new Map(), mergedInto = new Map();
   for (const s of project.segments) {
     const kept = (s.codeIds || []).filter(c => codeIds.has(c));
     if (!docIds.has(s.docId) || !kept.length) { ops.push({ store: 'segments', del: s.id }); continue; }
+    const key = `${s.docId}:${s.s}:${s.e}`, first = byRange.get(key);
+    if (first) {
+      first.codeIds = [...new Set([...first.codeIds, ...kept])];
+      first.memo = [first.memo, s.memo].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join('\n');
+      first.key = !!(first.key || s.key);
+      first.changed = true;
+      mergedInto.set(s.id, first.seg.id);
+      ops.push({ store: 'segments', del: s.id });
+      continue;
+    }
+    byRange.set(key, { seg: s, codeIds: kept, memo: s.memo || '', key: !!s.key, changed: kept.length !== s.codeIds.length });
     keptSegs.add(s.id);
-    if (kept.length !== s.codeIds.length) ops.push({ store: 'segments', put: { ...s, codeIds: kept } });
   }
-  for (const t of project.ptags) if (!docIds.has(t.docId) || !parIds.has(t.participantId)) ops.push({ store: 'ptags', del: t.id });
+  for (const x of byRange.values()) if (x.changed) ops.push({ store: 'segments', put: { ...x.seg, codeIds: x.codeIds, memo: x.memo, key: x.key } });
+  // Speaker tags: one participant per character. Where two tags overlap (e.g. one put back by Undo), the later in the
+  // list keeps its range and the earlier is cut around it
+  const keptTags = new Map(); // doc id → [{ tag, s, e }]
+  for (const t of project.ptags) {
+    if (!docIds.has(t.docId) || !parIds.has(t.participantId)) { ops.push({ store: 'ptags', del: t.id }); continue; }
+    const list = keptTags.get(t.docId) || [];
+    const next = [];
+    for (const x of list) {
+      if (x.gone || x.e <= t.s || x.s >= t.e) { next.push(x); continue; }
+      if (x.s < t.s) next.push({ ...x, e: t.s, cut: true });
+      if (x.e > t.e) next.push({ ...x, s: t.e, cut: true });
+      if (!(x.s < t.s) && !(x.e > t.e)) next.push({ ...x, gone: true });
+    }
+    next.push({ tag: t, s: t.s, e: t.e });
+    keptTags.set(t.docId, next);
+  }
+  for (const list of keptTags.values()) {
+    const touched = new Set(list.filter(x => x.cut || x.gone).map(x => x.tag.id));
+    for (const id of touched) ops.push({ store: 'ptags', del: id });
+    for (const x of list) if (touched.has(x.tag.id) && !x.gone) ops.push({ store: 'ptags', put: { ...x.tag, id: `${x.tag.id}_${x.s}`, s: x.s, e: x.e } });
+  }
   for (const c of project.codes) {
     const kept = (c.themeIds || []).filter(t => themeIds.has(t));
     if (kept.length !== (c.themeIds || []).length) ops.push({ store: 'codes', put: { ...c, themeIds: kept } });
@@ -458,8 +494,14 @@ function referenceRepairOps(project) {
   for (const t of project.themes) {
     const next = { ...t };
     let changed = false;
-    if (t.parentId && !themeIds.has(t.parentId)) { next.parentId = null; changed = true; }
-    if (Array.isArray(t.excludedSegIds) && t.excludedSegIds.some(id => !keptSegs.has(id))) { next.excludedSegIds = t.excludedSegIds.filter(id => keptSegs.has(id)); changed = true; }
+    // A parent that is gone, the theme itself, or a subtheme (only one level of subthemes; this also ends a cycle):
+    // the theme becomes a theme of its own
+    const parent = t.parentId ? project.themes.find(x => x.id === t.parentId) : null;
+    if (t.parentId && (!parent || parent.id === t.id || parent.parentId)) { next.parentId = null; changed = true; }
+    if (Array.isArray(t.excludedSegIds)) {
+      const ex = [...new Set(t.excludedSegIds.map(id => mergedInto.get(id) || id).filter(id => keptSegs.has(id)))];
+      if (ex.length !== t.excludedSegIds.length || ex.some((id, i) => id !== t.excludedSegIds[i])) { next.excludedSegIds = ex; changed = true; }
+    }
     if (changed) ops.push({ store: 'themes', put: next });
   }
   for (const d of project.docs) if (d.defaultParticipantId && !parIds.has(d.defaultParticipantId)) ops.push({ store: 'docs', put: { ...d, defaultParticipantId: null } });
@@ -506,6 +548,16 @@ function projectAfter(project, ops) {
   const out = { meta: touched.has('meta') ? { ...project.meta } : project.meta };
   for (const c of PROJECT_COLLECTIONS) out[c] = touched.has(c) ? (project[c] || []).map(x => ({ ...x })) : project[c] || [];
   return applyOps(out, ops.map(o => (o.put ? { ...o, put: { ...o.put } } : o)));
+}
+
+// Where each code sits in a structure snapshot: code id → its theme ids, sorted and joined ('' = in no theme).
+// A code can be in several themes; the order of themes on the board does not matter.
+function snapshotPlacement(snap) {
+  const m = new Map();
+  for (const t of snap.themes || []) for (const c of t.codes || []) { if (!m.has(c.id)) m.set(c.id, []); m.get(c.id).push(t.id); }
+  const out = new Map([...m].map(([id, ts]) => [id, [...new Set(ts)].sort().join(',')]));
+  for (const c of snap.unassigned || []) if (!out.has(c.id)) out.set(c.id, '');
+  return out;
 }
 
 // The theme structure at a moment (journal notes, status changes, deletions): themes and subthemes with their codes

@@ -30,7 +30,6 @@ const HELPERS = new Set([...TRACKED, 'logEntry', 'performUndo', 'repairReference
 const TEXT_FIELD = 'a text field: the typed text is set in memory first, so a re-render right after shows it';
 const WHOLE = 'a whole-project write (dbReplaceProject, one transaction); memory is put back if it fails';
 const ALLOWED = {
-  'importers.js ensureParticipant': { flags: ['no-log'], why: 'a participant made as part of an import or of tagging, which logs the entry' },
   'coding.js clearParticipantInSelection': { flags: ['no-log'], why: 'speaker bookkeeping (like tagging on import), not an interpretive change' },
   'coding.js renderSegmentPanel bindPendingCommit(memo)': { flags: ['mutate-first', 'no-log'], why: TEXT_FIELD + '; memos are the researcher\'s own writing, not logged' },
   'coding.js setupCodingEvents bindPendingCommit(docNote)': { flags: ['mutate-first'], why: TEXT_FIELD },
@@ -38,7 +37,7 @@ const ALLOWED = {
   'themes.js bindThemeCards bindPendingCommit(nameEl)': { flags: ['mutate-first'], why: TEXT_FIELD },
   'themes.js bindThemeCards bindPendingCommit(box)': { flags: ['mutate-first'], why: TEXT_FIELD },
   'themes.js moveTheme': { flags: ['no-log'], why: 'the order of themes on the board is layout' },
-  "thematic-map.js renderThemeMap svgEl on 'pointerup'": { flags: ['no-log'], why: 'positions on the map are layout; the drag moves the boxes in memory as it goes' },
+  'thematic-map.js endMapDrag': { flags: ['no-log'], why: 'positions on the map are layout; the drag moves the boxes in memory as it goes' },
   "thematic-map.js setupMapEvents document.getElementById('mapResetBtn').onclick": { flags: ['no-log'], why: 'positions on the map are layout' },
   'journal.js save': { flags: ['split-write'], why: 'two branches (a reason on an entry, or a journal entry), one write each' },
   'export.js bindMetaText bindPendingCommit(box)': { flags: ['mutate-first'], why: TEXT_FIELD },

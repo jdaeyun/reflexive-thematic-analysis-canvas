@@ -218,7 +218,7 @@ test('tagging a participant cuts overlapping ranges (one participant per charact
   const { page, close } = await openApp();
   const ids = await seed(page);
   const r = await page.evaluate(async ({ docId }) => {
-    const p1 = await ensureParticipant('P1'), p2 = await ensureParticipant('P2');
+    const p1 = (await (async l => { const p = participantRecord(l); await saveChange([{ store: 'participants', put: p }]); return p; })('P1')), p2 = (await (async l => { const p = participantRecord(l); await saveChange([{ store: 'participants', put: p }]); return p; })('P2'));
     await tagParticipant(p1.id, { docId, s: 0, e: 57 });
     await tagParticipant(p2.id, { docId, s: 20, e: 40 });
     return state.ptags.filter(t => t.docId === docId).map(t => [t.s, t.e, participantById(t.participantId).label]).sort((a, b) => a[0] - b[0]);
@@ -549,7 +549,7 @@ test('participants of a range follow speaker ranges, also right after tagging in
   const { page, close } = await openApp();
   const ids = await seed(page);
   const r = await page.evaluate(async ({ docId }) => {
-    const p1 = await ensureParticipant('P1'), p2 = await ensureParticipant('P2');
+    const p1 = (await (async l => { const p = participantRecord(l); await saveChange([{ store: 'participants', put: p }]); return p; })('P1')), p2 = (await (async l => { const p = participantRecord(l); await saveChange([{ store: 'participants', put: p }]); return p; })('P2'));
     await tagParticipant(p1.id, { docId, s: 0, e: 57 });
     const before = participantLabels(participantsForRange(docId, 30, 40));
     // same synchronous run: the cached index must notice the new ranges
@@ -754,7 +754,7 @@ async function splitBackup(page) {
 test('a backup without texts keeps no document text or quoted extract, and restores with its texts file', async () => {
   const { page, close } = await openApp();
   const ids = await seed(page);
-  await page.evaluate(async ({ docId }) => { await tagParticipant((await ensureParticipant('P1')).id, { docId, s: 0, e: 26 }); }, ids);
+  await page.evaluate(async ({ docId }) => { await tagParticipant((await (async l => { const p = participantRecord(l); await saveChange([{ store: 'participants', put: p }]); return p; })('P1')).id, { docId, s: 0, e: 26 }); }, ids);
   const files = await splitBackup(page);
   assert.ok(files.analysis && files.texts);
   assert.ok(!files.analysis.includes('felt alone'), 'no document text or quote in the analysis file');
@@ -1166,5 +1166,124 @@ test('a backup from v0.10 (project format 1, tests/fixtures) restores with every
   // and a backup made now says its format
   const now = await page.evaluate(async () => { let out = null; const o = downloadBlob; downloadBlob = async b => { out = await b.text(); }; await backupProject(); downloadBlob = o; return JSON.parse(out); });
   assert.equal(now.format, await page.evaluate(() => PROJECT_FORMAT));
+  await close();
+});
+
+// ---- Review fixes ----
+
+test('a theme deleted while its definition is being typed is not brought back by the pending save', async () => {
+  const { page, close } = await openApp();
+  const ids = await seed(page);
+  const tid = await seedTheme(page);
+  await page.click('.theme-details[data-k="def"] summary');
+  await page.fill('.theme-def', 'typed but not yet committed');
+  const r = await page.evaluate(async (t) => {
+    await deleteTheme(t);
+    document.getElementById('notePrompt').classList.add('hidden');
+    await flushAllPendingSaves();
+    return { mem: state.themes.some(x => x.id === t), stored: (await dbGetAll('themes')).some(x => x.id === t) };
+  }, tid);
+  assert.deepEqual(r, { mem: false, stored: false });
+  await close();
+});
+
+test('a backup made right after typing includes the text and its log entry', async () => {
+  const { page, close } = await openApp();
+  await seed(page);
+  await seedTheme(page);
+  await page.click('.theme-details[data-k="def"] summary');
+  await page.fill('.theme-def', 'A definition typed just now');
+  const b = await page.evaluate(async () => {
+    let out = null; const o = downloadBlob; downloadBlob = async x => { out = await x.text(); };
+    await backupProject(); downloadBlob = o;
+    document.getElementById('notePrompt').classList.add('hidden');
+    return JSON.parse(out);
+  });
+  assert.equal(b.themes[0].definition, 'A definition typed just now');
+  assert.ok(b.logs.some(l => l.ak === 'log.definition'), 'the entry is in the backup');
+  await close();
+});
+
+test('closing the CSV dialog with Esc ends the import of that file (the next file is not left waiting)', async () => {
+  const { page, close } = await openApp();
+  const r = await page.evaluate(async () => {
+    const p = openCsvImportDialog('a.csv', 'id,answer\nP1,a long enough answer to be free text here\n', 'UTF-8');
+    await new Promise(res => setTimeout(res, 50));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    const settled = await Promise.race([p.then(() => 'settled'), new Promise(res => setTimeout(() => res('hanging'), 1000))]);
+    return { settled, docs: state.docs.length };
+  });
+  assert.deepEqual(r, { settled: 'settled', docs: 0 });
+  await close();
+});
+
+test('a CSV import stores its participants with the document, in one save', async () => {
+  const { page, close } = await openApp();
+  const r = await page.evaluate(async () => {
+    let commits = 0; const real = dbCommit; window.dbCommit = async (ops) => { commits++; return real(ops); };
+    const p = openCsvImportDialog('a.csv', 'id,answer,age\nP1,a long enough answer to be free text,30s\nP2,another answer that is long enough,40s\nP1,a second answer from the same person,30s\n', 'UTF-8');
+    await new Promise(res => setTimeout(res, 50));
+    document.getElementById('csvImportOk').click();
+    await p;
+    window.dbCommit = real;
+    return { commits, labels: state.participants.map(x => x.label).sort(), age: state.participants.find(x => x.label === 'P2')?.attributes.age, tags: state.ptags.length };
+  });
+  assert.equal(r.commits, 1);
+  assert.deepEqual(r.labels, ['P1', 'P2']);
+  assert.equal(r.age, '40s');
+  assert.equal(r.tags, 3);
+  await close();
+});
+
+test('detecting speakers trims a tag that spans other lines instead of removing it', async () => {
+  const { page, close } = await openApp();
+  const r = await page.evaluate(async () => {
+    const { text, blocks } = textToDoc('A: first line\nsecond line, no label\nB: third line');
+    const doc = await addDocument({ name: 'd.txt', kind: 'txt', encoding: 'UTF-8', text, blocks });
+    const p = participantRecord('Someone');
+    await saveChange([{ store: 'participants', put: p }, { store: 'ptags', put: { id: 'pt_all', docId: doc.id, s: 0, e: text.length, participantId: p.id } }]);
+    await detectSpeakers();
+    const mid = doc.text.indexOf('second');
+    return participantsForRange(doc.id, mid, mid + 6).map(x => participantById(x?.id || x)?.label);
+  });
+  assert.deepEqual(r, ['Someone']);
+  await close();
+});
+
+test('REFI-QDA round trip keeps the extracts left out of a theme out of its narrative', async () => {
+  const { page, close } = await openApp();
+  const ids = await seed(page);
+  const r = await page.evaluate(async ({ a }) => {
+    await createTheme('Alone');
+    document.getElementById('notePrompt').classList.add('hidden');
+    const t = state.themes[0];
+    await addCodeToTheme(a, t.id, null);
+    await saveChange([{ store: 'themes', put: { ...state.themes[0], narrative: 'What I wrote.' } }]);
+    await setAsideExtract(t.id, state.segments.find(s => s.codeIds.includes(a)).id);
+    document.getElementById('notePrompt').classList.add('hidden');
+    const blob = buildQdpx();
+    for (const c of COLLECTIONS) state[c] = [];
+    await dbReplaceProject({}, state.meta);
+    await importQdpx(new File([blob], 'p.qdpx'));
+    return { narrative: state.themes.find(x => x.name === 'Alone')?.narrative, memo: state.logs.some(l => l.ak === 'jt.memo' && /Left out/.test(l.detail)) };
+  }, ids);
+  assert.equal(r.narrative, 'What I wrote.');
+  assert.ok(r.memo, 'the left-out note is kept as an imported journal note');
+  await close();
+});
+
+test('dragging a map box ends on release even though the map is redrawn during the drag', async () => {
+  const { page, close } = await openApp();
+  const ids = await seed(page);
+  await page.evaluate(async () => { await createTheme('Alone'); document.getElementById('notePrompt').classList.add('hidden'); switchTab('themes'); setThemeView('map'); });
+  const box = await page.locator('.map-node').first().boundingBox();
+  await page.mouse.move(box.x + 20, box.y + 15);
+  await page.mouse.down();
+  for (let i = 1; i <= 5; i++) { await page.mouse.move(box.x + 20 + i * 20, box.y + 15 + i * 10); await page.waitForTimeout(30); }
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  const r = await page.evaluate(async () => ({ drag: mapUi.drag, stored: (await dbGetAll('themes'))[0].mapX }));
+  assert.equal(r.drag, null);
+  assert.ok(Number.isFinite(r.stored), 'the new position is stored');
   await close();
 });

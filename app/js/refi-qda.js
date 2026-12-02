@@ -143,7 +143,8 @@ function refiGuid(key) {
 }
 function xmlEsc(v) {
   return String(v ?? '')
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '') // not allowed in XML 1.0
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '') // not allowed in XML 1.0
+    .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '') // nor half a surrogate pair
     .replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 }
 function isoTime(ts) {
@@ -280,7 +281,7 @@ async function downloadQdpx() {
   if (!state.docs.length) { showToast(tr('refi.nothing')); return; }
   // For moving coded data to other software, not the analysis itself; it also contains every document in full
   if (!await askConfirm(tr('refi.exportConfirm'))) return;
-  flushAllPendingSaves();
+  await flushAllPendingSaves();
   downloadBlob(buildQdpx(), `${safeFileStem()}.qdpx`);
   await recordLog({ category: 'system', ak: 'log.refiExported' });
   showToast(tr('refi.exported'), 'success');
@@ -293,7 +294,7 @@ async function importQdpx(file) {
   const entries = zipEntries(await file.arrayBuffer());
   const qde = [...entries.values()].find(e => /(^|\/)[^/]*\.qde$/i.test(e.name));
   if (!qde) throw new Error(tr('refi.noQde'));
-  const xmlText = new TextDecoder('utf-8').decode(await qde.read()).replace(/^﻿/, '');
+  const xmlText = new TextDecoder('utf-8').decode(await qde.read()).replace(/^\uFEFF/, '');
   const xml = new DOMParser().parseFromString(xmlText, 'application/xml');
   const project = xml.documentElement;
   if (!project || project.localName !== 'Project' || xml.getElementsByTagName('parsererror').length) throw new Error(tr('refi.badXml'));
@@ -308,7 +309,7 @@ async function importQdpx(file) {
     if (inline) return inline;
     const path = n.getAttribute('plainTextPath') || '';
     const entry = path.startsWith('internal://') ? entries.get(`sources/${path.slice(11)}`.toLowerCase()) : null;
-    return entry ? new TextDecoder('utf-8').decode(await entry.read()).replace(/^﻿/, '').trim() : '';
+    return entry ? new TextDecoder('utf-8').decode(await entry.read()).replace(/^\uFEFF/, '').trim() : '';
   };
   const usedNotes = new Set();
 
@@ -390,7 +391,9 @@ async function importQdpx(file) {
       const full = (set.getAttribute('name') || '').trim();
       if (!full) continue;
       const members = kids(set, 'MemberCode').map(m => codeMap.get(m.getAttribute('targetGUID'))).filter(Boolean);
-      const narrNotes = kids(set, 'MemberNote').map(m => notesByGuid.get(m.getAttribute('targetGUID'))).filter(Boolean);
+      // The note this app writes for extracts left out of a theme is not narrative: it stays an imported note (journal)
+      const leftOutNote = n => ['en', 'ja'].some(l => (n.getAttribute('name') || '').startsWith(`${tr('refi.leftOut', {}, l)}:`));
+      const narrNotes = kids(set, 'MemberNote').map(m => notesByGuid.get(m.getAttribute('targetGUID'))).filter(n => n && !leftOutNote(n));
       if (!members.length && !narrNotes.length) continue; // sets of documents or cases are not themes
       const cut = full.indexOf(SUBTHEME_SEP);
       let t;
@@ -418,7 +421,7 @@ async function importQdpx(file) {
         if (!entry) { skipped++; continue; }
         text = new TextDecoder('utf-8').decode(await entry.read());
       }
-      text = text.replace(/^﻿/, '');
+      text = text.replace(/^\uFEFF/, '');
       if (!text.trim()) { skipped++; continue; }
       // Keep the text exactly as it is (positions point into it); one block per non-empty line
       const blocks = [];
@@ -443,10 +446,11 @@ async function importQdpx(file) {
       newDocs.push(doc);
       const byRange = new Map();
       for (const sel of kids(src, 'PlainTextSelection')) {
-        let s = cp.fromCp(Number(sel.getAttribute('startPosition')));
-        let e = cp.fromCp(Number(sel.getAttribute('endPosition')));
-        if (!(e > s)) continue;
-        s = Math.max(0, s); e = Math.min(text.length, e);
+        const sCp = Number(sel.getAttribute('startPosition')), eCp = Number(sel.getAttribute('endPosition'));
+        if (!Number.isInteger(sCp) || !Number.isInteger(eCp)) continue;
+        // clamped first, then checked: a selection outside the text (or empty once clamped) is skipped
+        const s = Math.max(0, cp.fromCp(Math.max(0, sCp))), e = Math.min(text.length, cp.fromCp(Math.max(0, eCp)));
+        if (!Number.isInteger(s) || !Number.isInteger(e) || !(e > s)) continue;
         selMap.set(sel.getAttribute('guid'), { docId: doc.id, s, e });
         const codeIds = kids(sel, 'Coding').map(c => codeMap.get(kid(c, 'CodeRef')?.getAttribute('targetGUID'))).filter(Boolean);
         for (const nr of kids(sel, 'NoteRef')) usedNotes.add(nr.getAttribute('targetGUID'));

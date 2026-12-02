@@ -73,7 +73,8 @@ Code
 - Log every interpretive change as an entry `{ category, ak, … }` in that call (message keys, never English text;
   `recordLog(entry)` for an entry alone); quoting keys go in `QUOTING_LOGS`. A deleted journal entry leaves `log.journalDeleted`.
 - Text fields: `bindPendingCommit(el, commitFn)` (+ `saveSoon` for long texts), never a bare `onchange` (behaviour [T]); a render that
-  rebuilds fields calls `flushAllPendingSaves()` first.
+  rebuilds fields calls `flushAllPendingSaves()` first. A commit checks `isLive(store, item)` before saving [T]; `await
+  flushAllPendingSaves()` before a backup, export, Undo or correction [T]; restore / reset wait for `settleSaves()`.
 - Destructive changes: `pushUndo(label, collections)` → `await saveChange(…)` → `commitUndo()`. Whole-project writes
   (restore, reset, correction, start-up repair) use `dbReplaceProject()` with their entry in it [T].
 - Large projects stay fast: no scan of all segments / ptags per line inside a render; `setHtml()` for long lists.

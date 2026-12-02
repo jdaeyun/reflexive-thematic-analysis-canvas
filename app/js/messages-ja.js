@@ -184,7 +184,7 @@ I18N.ja = {
   'revise.needText': '.txt・.docx・.doc ファイルを選んでください。',
   'revise.same': '選んだファイルの本文は同じです。変更はありません。',
   'revise.tooDifferent': '本文の違いが大きすぎて、コーディングを安全に引き継げません。新しい文書として取り込んでください。',
-  'revise.w.memo': '「{text}」のメモ', 'revise.w.docNote': '{doc} のデータに慣れるメモ', 'revise.w.code': 'コード「{code}」の説明',
+  'revise.w.memo': '「{text}」のメモ', 'revise.w.docNote': '{doc} のデータに慣れるメモ', 'revise.w.code': 'コード「{code}」の説明', 'revise.w.codeName': 'コード「{code}」の名前', 'revise.w.themeName': 'テーマ「{theme}」の名前', 'revise.w.participant': '参加者のラベル「{label}」',
   'revise.w.theme.definition': '「{theme}」の定義', 'revise.w.theme.reviewNote': '「{theme}」の見直しメモ', 'revise.w.theme.narrative': '「{theme}」の分析的な記述',
   'revise.w.meta.storyline': '分析の概要', 'revise.w.meta.conclusions': '総合考察', 'revise.w.meta.dataPrep': 'データの準備',
   'revise.w.journal': '{time} のジャーナル', 'revise.w.reason': '{time} に書いた理由',

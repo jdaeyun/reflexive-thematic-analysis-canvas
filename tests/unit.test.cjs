@@ -197,3 +197,33 @@ test('the format-1 fixture keeps the project rules once upgraded and sanitised',
   assert.equal(p.themes.flatMap(t => t.excludedSegIds).length, 1);
   assert.equal(p.meta.mapLinks.length, 1);
 });
+
+test('snapshotPlacement: a code in two themes is placed the same whatever the order of the themes', () => {
+  const snap = order => ({ themes: order.map(id => ({ id, codes: [{ id: 'c1' }] })), unassigned: [{ id: 'c2' }] });
+  const a = L.snapshotPlacement(snap(['thm_1', 'thm_2'])), b = L.snapshotPlacement(snap(['thm_2', 'thm_1']));
+  assert.equal(a.get('c1'), 'thm_1,thm_2');
+  assert.equal(b.get('c1'), 'thm_1,thm_2');
+  assert.equal(a.get('c2'), '');
+});
+
+test('referenceRepairOps: duplicate ranges merge, overlapping speaker tags are cut, cyclic or deep parents are cleared', () => {
+  const p = project({
+    docs: [docOf('d1', 'hello there, friend')],
+    codes: [{ id: 'c1', name: 'a', themeIds: [] }, { id: 'c2', name: 'b', themeIds: [] }],
+    participants: [{ id: 'p1', label: 'P1' }, { id: 'p2', label: 'P2' }],
+    segments: [{ id: 's1', docId: 'd1', s: 0, e: 5, text: 'hello', codeIds: ['c1'], memo: 'x' }, { id: 's2', docId: 'd1', s: 0, e: 5, text: 'hello', codeIds: ['c2'], memo: 'y', key: true }],
+    ptags: [{ id: 't1', docId: 'd1', s: 0, e: 19, participantId: 'p1' }, { id: 't2', docId: 'd1', s: 6, e: 11, participantId: 'p2' }],
+    themes: [
+      { id: 'A', name: 'A', parentId: 'B', status: 'candidate', excludedSegIds: ['s2'] },
+      { id: 'B', name: 'B', parentId: 'A', status: 'candidate', excludedSegIds: [] }
+    ]
+  });
+  assert.deepEqual(L.themeAndDescendantIdsOf(p, 'A').sort(), ['A', 'B']); // no endless loop
+  L.applyOps(p, L.referenceRepairOps(p));
+  assert.deepEqual(p.segments.map(s => [s.id, s.codeIds, s.memo, s.key]), [['s1', ['c1', 'c2'], 'x\ny', true]]);
+  assert.deepEqual(p.ptags.map(t => [t.participantId, t.s, t.e]).sort((a, b) => a[1] - b[1]), [['p1', 0, 6], ['p2', 6, 11], ['p1', 11, 19]]);
+  assert.deepEqual(p.themes.map(t => t.parentId), [null, null]);
+  assert.deepEqual(p.themes[0].excludedSegIds, ['s1']);
+  assert.deepEqual(L.checkInvariants(p), []);
+  assert.equal(L.upgradeProjectData({ app: 'reflexive-thematic-analysis-canvas', format: 0 }).error, 'notBackup');
+});

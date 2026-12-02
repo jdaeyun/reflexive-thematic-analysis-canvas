@@ -81,8 +81,9 @@ async function addParticipantFromInput() {
   if (!label) return;
   if (state.participants.some(p => p.label === label)) { showToast(tr('par.exists', { label })); return; }
   const p = { id: uid('par'), label, role: INTERVIEWER_LABEL.test(label) ? 'interviewer' : 'participant', attributes: {}, color: PARTICIPANT_COLORS[state.participants.length % PARTICIPANT_COLORS.length], createdAt: Date.now() };
-  await saveChange([{ store: 'participants', put: p }], { category: 'participants', ak: 'log.parAdded', ap: { label } });
-  inp.value = '';
+  inp.value = ''; // emptied first: a second Enter while saving adds nothing
+  try { await saveChange([{ store: 'participants', put: p }], { category: 'participants', ak: 'log.parAdded', ap: { label } }); }
+  catch (e) { inp.value = label; throw e; }
   renderParticipantList();
   renderDocHeader();
 }
@@ -389,9 +390,10 @@ async function makeCode(name) {
 async function quickCode() {
   const inp = document.getElementById('quickCodeInput');
   const sel = state.pendingSel, active = state.segments.find(x => x.id === state.activeSegId);
-  const code = await makeCode(inp.value);
-  if (!code) return;
-  inp.value = '';
+  const name = inp.value;
+  inp.value = ''; // emptied first: a second Enter while saving makes no second code
+  const code = await makeCode(name).catch(e => { inp.value = name; throw e; });
+  if (!code) { inp.value = name; return; }
   if (sel) await applyCodeToRange(code.id, sel);
   else if (active) await applyCodeToRange(code.id, active); // add another code to the extract just coded
   else { renderCodebook(); showToast(tr('code.ready', { code: code.name })); }
@@ -459,15 +461,23 @@ async function detectSpeakers() {
   const list = [...found.entries()].map(([k, v]) => `• ${k} — ${tr('spk.lines', { n: v.length })}`).join('\n');
   if (!await askConfirm(tr('spk.confirm', { doc: doc.name, list }))) return;
   pushUndo(['undo.detectSpeakers', { doc: doc.name }], ['ptags', 'participants']);
-  const lineIdx = new Set([...found.values()].flat());
-  const keep = state.ptags.filter(t => t.docId !== doc.id || !doc.blocks.some((b, i) => lineIdx.has(i) && t.s < b.e && t.e > b.s));
-  const removed = state.ptags.filter(t => !keep.includes(t)).map(t => t.id);
-  const add = [];
+  // Existing speaker tags are cut back to what lies outside the detected lines (a tag that spans other lines keeps them)
+  const lines = [...new Set([...found.values()].flat())].map(i => doc.blocks[i]).sort((a, b) => a.s - b.s);
+  const removed = [], add = [];
+  for (const t of state.ptags) {
+    if (t.docId !== doc.id || !lines.some(b => t.s < b.e && t.e > b.s)) continue;
+    removed.push(t.id);
+    let pieces = [[t.s, t.e]];
+    for (const b of lines) pieces = pieces.flatMap(([s, e]) => (e <= b.s || s >= b.e ? [[s, e]] : [[s, Math.min(e, b.s)], [Math.max(s, b.e), e]].filter(([x, y]) => y > x)));
+    for (const [s, e] of pieces) add.push({ ...t, id: uid('pt'), s, e });
+  }
+  const people = participantBatch();
   for (const [label, idxs] of found) {
-    const p = await ensureParticipant(label);
+    const p = people.get(label);
     for (const i of idxs) add.push({ id: uid('pt'), docId: doc.id, s: doc.blocks[i].s, e: doc.blocks[i].e, participantId: p.id });
   }
-  await saveChange([...delOps('ptags', removed), ...putOps('ptags', add)], { category: 'participants', ak: 'log.speakersDetected', ap: { doc: doc.name }, detail: [...found.keys()].join(', ') });
+  await saveChange([...putOps('participants', people.records()), ...delOps('ptags', removed), ...putOps('ptags', add)],
+    { category: 'participants', ak: 'log.speakersDetected', ap: { doc: doc.name }, detail: [...found.keys()].join(', ') });
   commitUndo();
   renderAll();
 }
@@ -672,7 +682,7 @@ function renderSegmentPanel() {
   const memo = el.querySelector('#segMemo');
   bindPendingCommit(memo, async () => {
     const v = memo.value.trim();
-    if (v === (seg.memo || '')) return;
+    if (!isLive('segments', seg) || v === (seg.memo || '')) return; // the extract may be gone (deleted, undone)
     seg.memo = v; // a text field: memory first, so a re-render right after shows the text (ARCHITECTURE.md §6)
     await saveChange([{ store: 'segments', put: { ...seg } }]);
   });
