@@ -21,7 +21,13 @@ async function openApp() {
   await page.goto(APP_URL);
   await page.waitForFunction(() => window.taReady === true);
   await page.evaluate(() => document.querySelectorAll('.ta-modal').forEach(m => m.classList.add('hidden')));
-  return { page, errors, close: () => context.close() };
+  // Every test ends with the project keeping its rules (checkInvariants, logic.js)
+  const close = async () => {
+    const problems = await page.evaluate(() => checkInvariants(state)).catch(() => []);
+    await context.close();
+    assert.deepEqual(problems, [], 'project rules after the test');
+  };
+  return { page, errors, close };
 }
 
 // One document with two coded extracts (codes A and B)
@@ -43,8 +49,8 @@ test('undo of a deletion keeps the work done after it', async () => {
   const r = await page.evaluate(async ({ docId, a, b }) => {
     await deleteCode(a);
     const c = makeCode('C').code;
-    await applyCodeToRange(c.id, { docId, s: 62, e: 79 });  // later work
-    await applyCodeToRange(b, { docId, s: 62, e: 79 });     // later work on the same extract
+    await applyCodeToRange(c.id, { docId, s: 62, e: 78 });  // later work
+    await applyCodeToRange(b, { docId, s: 62, e: 78 });     // later work on the same extract
     await performUndo();
     return {
       codes: state.codes.map(x => x.name).sort(),
@@ -82,8 +88,8 @@ test('undo of a split removes the new code but keeps later extracts coded with o
     const seg = state.segments.find(s => s.s === 4);
     await splitCode(a, [seg.id], 'A2');
     const a2 = state.codes.find(c => c.name === 'A2').id;
-    await applyCodeToRange(a2, { docId, s: 62, e: 79 }); // uses the code the split created
-    await applyCodeToRange(b, { docId, s: 62, e: 79 });
+    await applyCodeToRange(a2, { docId, s: 62, e: 78 }); // uses the code the split created
+    await applyCodeToRange(b, { docId, s: 62, e: 78 });
     await performUndo();
     return { codes: state.codes.map(c => c.name).sort(), late: state.segments.find(s => s.s === 62)?.codeIds.map(id => codeById(id)?.name) };
   }, ids);
@@ -526,7 +532,7 @@ test('re-rendering the viewer replaces only changed lines and shows new coding',
   const r = await page.evaluate(async ({ docId, b }) => {
     switchTab('code');
     const lines = [...document.querySelectorAll('#viewerBody .ta-block')];
-    await applyCodeToRange(b, { docId, s: 62, e: 79 }); // third line
+    await applyCodeToRange(b, { docId, s: 62, e: 78 }); // third line
     const now = [...document.querySelectorAll('#viewerBody .ta-block')];
     return { kept0: now[0] === lines[0], replaced2: now[2] !== lines[2], coded: !!now[2].querySelector('.seg') };
   }, ids);
@@ -648,7 +654,7 @@ test('an extract can be left out of a theme: lists, coverage and exports follow;
   const { page, close } = await openApp();
   const ids = await seed(page);
   const r = await page.evaluate(async ({ docId, a }) => {
-    await applyCodeToRange(a, { docId, s: 62, e: 79 }); // a second extract with code A (P2)
+    await applyCodeToRange(a, { docId, s: 62, e: 78 }); // a second extract with code A (P2)
     await createTheme('Feeling alone');
     document.getElementById('notePrompt').classList.add('hidden');
     const t = state.themes[0];
@@ -958,4 +964,41 @@ test('every message exists in both languages', async () => {
   });
   assert.deepEqual(r, { onlyEn: [], onlyJa: [] });
   await close();
+});
+
+// ---- The project's rules (checkInvariants) in the app ----
+
+test('a range outside the document is not coded', async () => {
+  const { page, close } = await openApp();
+  const ids = await seed(page);
+  const n = await page.evaluate(async ({ docId, a }) => {
+    const before = state.segments.length;
+    await applyCodeToRange(a, { docId, s: 70, e: 999 });
+    await applyCodeToRange(a, { docId, s: 5, e: 5 });
+    return state.segments.length - before;
+  }, ids);
+  assert.equal(n, 0);
+  await close();
+});
+
+test('at start-up, links to records that are gone are repaired and the repair is logged', async () => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  page.on('dialog', d => d.accept());
+  await page.goto(APP_URL);
+  await page.waitForFunction(() => window.taReady === true);
+  await page.evaluate(async () => {
+    const { text, blocks } = textToDoc('P1: hello there');
+    const doc = await addDocument({ name: 'd.txt', kind: 'txt', encoding: 'UTF-8', text, blocks });
+    const c = makeCode('A').code;
+    await applyCodeToRange(c.id, { docId: doc.id, s: 4, e: 9 });
+    // break it behind the app's back: a theme that is gone, and an extract copy that no longer matches its text
+    c.themeIds = ['thm_gone']; await dbPut('codes', c);
+    const seg = state.segments[0]; seg.text = 'HELLO'; await dbPut('segments', seg);
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.taReady === true);
+  const r = await page.evaluate(() => ({ problems: checkInvariants(state), logged: state.logs.some(l => l.ak === 'log.integrityRepaired'), text: state.segments[0].text }));
+  assert.deepEqual(r, { problems: [], logged: true, text: 'hello' });
+  await context.close();
 });

@@ -20,7 +20,9 @@ app/version.js         release info — the one place to edit per release
 app/js/prefs.js        lsGet / lsSet / lsRemove (localStorage that never throws)
 app/js/messages-en.js  every interface string (English); messages-ja.js: the same keys in Japanese
 app/js/i18n.js         tr(), applyI18n(), setLanguage()
-app/js/core.js         IndexedDB, `state`, recordLog, undo, bindPendingCommit / saveSoon, lookups, repair, sanitising
+app/js/logic.js        pure logic (no DOM / state / IndexedDB / tr): checkInvariants, theme membership, text diff and
+                       offset / speaker mapping, textToDoc, fingerprint, undo merge, sanitising — tested in Node
+app/js/core.js         IndexedDB, `state`, recordLog, undo, bindPendingCommit / saveSoon, lookups, repair
 app/js/importers.js    files → fixed text + blocks (readPlainText, textToDoc, CSV dialog incl. buildOnly)
 app/js/coding.js       Tab 1: documents, speakers, viewer, coding, extract panel, search, ranges, split, extract filter
 app/js/revise.js       replacing a document with a corrected version (exact diff, coding carried over)
@@ -33,7 +35,7 @@ app/js/refi-qda.js     REFI-QDA .qdpx export / import
 app/js/app.js          start-up (→ window.taReady), tabs, setup, backup / restore / reset, dialogs, other-tab warning
 samples/               fictional files in every format; tutorial/ (practice data for the 101); revision/ (.docx pairs)
 site/                  website: {ja,en}/index.html, 101.html (入門), guide.html, rtarg.html; assets/
-tests/app.test.cjs     browser tests (Playwright, file://)
+tests/                 unit.test.cjs + scenario.test.cjs (logic.js in Node), app.test.cjs (Playwright, file://)
 tools/                 dev/list-operations.mjs (inventory), sync-version.mjs, site-screenshots.cjs,
                        make-revision-samples.cjs, copy-vendor.mjs, OFFLINE-README.txt
 docs/                  operations-inventory.md (generated); rtarg-mapping*.md (stubs → site)
@@ -42,7 +44,8 @@ docs/                  operations-inventory.md (generated); rtarg-mapping*.md (s
 ## Commands
 
 - Once: `npm install`, `npx playwright install chromium` (or `CHROMIUM_PATH=/path/to/chromium npm test`).
-- `npm test`: the browser tests. `npm run inventory` after changing code that writes, logs or records an Undo step.
+- `node --test tests/unit.test.cjs tests/scenario.test.cjs` runs the Node tests alone (seconds, no browser).
+- `npm test`: unit and scenario tests (Node) and the browser tests. `npm run inventory` after changing code that writes, logs or records an Undo step.
 - `npm run css` after using a Tailwind class that appears nowhere else; `node tools/site-screenshots.cjs` after a visible
   UI change; `npm run serve` to try it over http (and double-click `ta_canvas.html` for file://).
 
@@ -50,8 +53,11 @@ docs/                  operations-inventory.md (generated); rtarg-mapping*.md (s
 
 Code
 - Classic `<script>` files in one global scope; load order version → prefs → messages-en → messages-ja → i18n → core →
-  importers → coding → revise → themes → thematic-map → audit → journal → export → refi-qda → app; top-level code calls only
-  earlier files.
+  importers → coding → revise → themes → thematic-map → audit → journal → export → refi-qda → app (logic right before core);
+  top-level code calls only earlier files. `logic.js` uses nothing of the page, `state`, IndexedDB or tr() [T]: what can be
+  decided without the page goes there, with a unit test (and a scenario step when it changes the project).
+- The project's rules are `checkInvariants()` (logic.js) [T after every browser test and scenario step; the app checks at
+  start-up, repairing what needs no decision, and before a backup]. A new kind of reference or range gets a rule there.
 - Storage keys only through `lsGet` / `lsSet` / `lsRemove` [T]. `escapeHtml()` on every user value put into HTML; data from
   outside goes through `sanitizeProjectData()`.
 - `doc.text` is fixed at import; only `applyRevision()` (revise.js) changes it. Offsets are UTF-16 in the NFC text;

@@ -371,6 +371,8 @@ async function applyCodeToRange(codeId, range) {
   const code = codeById(codeId);
   const doc = docById(range.docId);
   if (!code || !doc) return;
+  // An extract is a non-empty range inside the document's text (checkInvariants: segment-range)
+  if (!(Number.isInteger(range.s) && Number.isInteger(range.e) && range.s >= 0 && range.s < range.e && range.e <= doc.text.length)) return;
   let seg = state.segments.find(x => x.docId === doc.id && x.s === range.s && x.e === range.e);
   if (seg && seg.codeIds.includes(codeId)) { showToast(tr('code.alreadyCoded', { code: code.name })); return; }
   if (seg) seg.codeIds.push(codeId);
