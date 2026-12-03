@@ -25,7 +25,8 @@ app/js/logic.js        pure logic (no DOM / state / IndexedDB / tr): checkInvari
 app/js/core.js         IndexedDB, `state`, saveChange (the one save path), undo, bindPendingCommit / saveSoon, lookups
 app/js/importers.js    files → fixed text + blocks (readPlainText, textToDoc, CSV dialog incl. buildOnly)
 app/js/coding.js       Tab 1: documents, speakers, viewer, coding, extract panel, search, ranges, split, extract filter
-app/js/revise.js       replacing a document with a corrected version (exact diff, coding carried over)
+app/js/revise.js       correcting a document (find & replace, edit, corrected file → one review; exact diff, coding carried
+                       over); downloading its text
 app/js/themes.js       Tab 2 board: pool, theme cards, status / review / definition, leaving extracts out
 app/js/thematic-map.js Tab 2 map
 app/js/audit.js        Tab 3: the analysis record and the journal list

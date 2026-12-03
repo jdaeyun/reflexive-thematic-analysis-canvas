@@ -1,7 +1,8 @@
-// Reflexive Thematic Analysis Canvas — replacing a document with a corrected version
+// Reflexive Thematic Analysis Canvas — correcting a document's text
 // MIT License · https://github.com/jdaeyun/reflexive-thematic-analysis-canvas
-// The imported text is fixed, and everything points at character offsets in it. When the researcher corrects the
-// source file (a missed pseudonym, a transcription error), the corrected file is read the same way as at import, the
+// The imported text is fixed, and everything points at character offsets in it. A correction (a missed pseudonym, a
+// transcription error) comes in three ways that end in the same plan and review: find and replace (one document or
+// every document), editing the text in a box, or a corrected source file (read the same way as at import). The
 // old and new texts are compared (lines first, then characters inside changed lines), and coded extracts, speaker
 // tags and blocks are moved onto the new text. Nothing is guessed: the old text is still here, so this is an exact
 // alignment, not fuzzy matching. The change, its reason and what it did to the extracts go into the analysis record.
@@ -155,21 +156,33 @@ async function startRevision(file) {
   if (read.text === doc.text) { showToast(tr('revise.same')); return; }
   let plan;
   try { plan = planRevision(doc, read.text, read.blocks); } catch (e) { await showNotice(e.message); return; }
-  openRevisionDialog(plan, file.name);
+  openRevisionDialog([plan], { file: file.name });
 }
 
-function openRevisionDialog(plan, fileName) {
+// The review before anything changes, for one or more documents. source: { file } (a corrected file was chosen) or
+// { edit: true } (the text was edited or found-and-replaced in the app). Every plan gets the same reason.
+function openRevisionDialog(plans, source = {}) {
   const modal = document.getElementById('reviseModal');
   const body = document.getElementById('reviseBody');
   const okBtn = document.getElementById('reviseOk');
-  const c = plan.counts;
+  document.getElementById('reviseTitle').textContent = tr(source.file ? 'revise.title' : 'dtext.reviewTitle');
+  okBtn.textContent = tr(source.file ? 'revise.apply' : 'dtext.apply');
+  const many = plans.length > 1;
   const segLine = x => `<li class="px-2 py-1 border-b border-slate-100 text-[11px] leading-snug">
+      ${many ? `<div class="text-[10px] font-semibold text-slate-500">${escapeHtml(x.doc)}</div>` : ''}
       <div class="text-slate-400 line-through decoration-slate-300">“${escapeHtml(clip(x.seg.text, 140))}”</div>
       ${x.status === 'changed' ? `<div class="text-slate-800">“${escapeHtml(clip(x.text, 140))}”</div>` : ''}
       <div class="text-[10px] text-slate-400">${escapeHtml(x.seg.codeIds.map(id => codeById(id)?.name).filter(Boolean).join(', '))}</div></li>`;
-  const changed = plan.segs.filter(x => x.status === 'changed'), lost = plan.segs.filter(x => x.status === 'lost');
+  const all = plans.flatMap(p => p.segs.map(x => ({ ...x, doc: p.doc.name })));
+  const changed = all.filter(x => x.status === 'changed'), lost = all.filter(x => x.status === 'lost');
+  // what the researcher wrote that contains the old wording, once each (several plans can find the same memo)
+  const seen = new Set(), writings = [];
+  for (const w of plans.flatMap(p => p.writings)) { const k = `${w.kind}:${w.item.id || ''}:${w.field}`; if (!seen.has(k)) { seen.add(k); writings.push(w); } }
+  const planDocs = new Set(plans.map(p => p.doc.name));
+  const elsewhere = [...new Set(plans.flatMap(p => p.elsewhere))].filter(n => !planDocs.has(n));
+  const summary = p => tr(source.file ? 'revise.summary' : 'dtext.summary', { doc: p.doc.name, file: source.file || '', edits: p.counts.edits, same: p.counts.same, changed: p.counts.changed, lost: p.counts.lost });
   body.innerHTML = `
-    <p class="text-[11px] text-slate-500">${escapeHtml(tr('revise.summary', { doc: plan.doc.name, file: fileName, edits: c.edits, same: c.same, changed: c.changed, lost: c.lost }))}</p>
+    ${plans.map(p => `<p class="text-[11px] text-slate-500">${escapeHtml(summary(p))}</p>`).join('')}
     <fieldset class="space-y-1">
       <legend class="text-xs font-bold text-slate-700 mb-1">${escapeHtml(tr('revise.reason'))}</legend>
       ${['pseudonym', 'transcription', 'other'].map(r => `<label class="flex items-start gap-1.5 text-xs text-slate-700"><input type="radio" name="reviseReason" value="${r}" class="mt-0.5"> <span>${escapeHtml(tr(`revise.r.${r}`))}<span class="block text-[10px] text-slate-400">${escapeHtml(tr(`revise.r.${r}.help`))}</span></span></label>`).join('')}
@@ -179,8 +192,8 @@ function openRevisionDialog(plan, fileName) {
     ${lost.length ? `<details open><summary class="text-xs font-semibold text-rose-700 cursor-pointer">${escapeHtml(tr('revise.lost', { n: lost.length }))}</summary><p class="text-[10px] text-slate-500 mt-0.5">${escapeHtml(tr('revise.lostHelp'))}</p><ul class="mt-1 max-h-40 overflow-y-auto border border-rose-200 rounded">${lost.map(segLine).join('')}</ul></details>` : ''}
     <div id="revisePseudo" class="hidden space-y-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-[11px] text-amber-900 leading-relaxed">
       <div>${escapeHtml(tr('revise.pseudoNote'))}</div>
-      ${plan.writings.length ? `<label class="flex items-start gap-1.5"><input type="checkbox" id="reviseWritings" checked class="mt-0.5"> <span>${escapeHtml(tr('revise.writings', { n: plan.writings.length }))}<ul class="list-disc ml-4 text-[10px] text-amber-800">${plan.writings.slice(0, 12).map(w => `<li>${escapeHtml(w.label)}</li>`).join('')}${plan.writings.length > 12 ? '<li>…</li>' : ''}</ul></span></label>` : ''}
-      ${plan.elsewhere.length ? `<div class="font-semibold">${escapeHtml(tr('revise.elsewhere', { docs: plan.elsewhere.join(', ') }))}</div>` : ''}
+      ${writings.length ? `<label class="flex items-start gap-1.5"><input type="checkbox" id="reviseWritings" checked class="mt-0.5"> <span>${escapeHtml(tr('revise.writings', { n: writings.length }))}<ul class="list-disc ml-4 text-[10px] text-amber-800">${writings.slice(0, 12).map(w => `<li>${escapeHtml(w.label)}</li>`).join('')}${writings.length > 12 ? '<li>…</li>' : ''}</ul></span></label>` : ''}
+      ${elsewhere.length ? `<div class="font-semibold">${escapeHtml(tr('revise.elsewhere', { docs: elsewhere.join(', ') }))}</div>` : ''}
     </div>`;
   const reasonOf = () => (modal.querySelector('input[name="reviseReason"]:checked') || {}).value || '';
   const update = () => {
@@ -196,10 +209,18 @@ function openRevisionDialog(plan, fileName) {
     if (!reason) return;
     if (reason === 'pseudonym' && !await askConfirm(tr('revise.pseudoConfirm'))) return;
     okBtn.disabled = true;
+    const total = { edits: 0, changed: 0, lost: 0 };
     try {
-      const res = await applyRevision(plan, reason, document.getElementById('reviseNote').value.trim(), { replaceInWritings: !!document.getElementById('reviseWritings')?.checked });
+      const note = document.getElementById('reviseNote').value.trim();
+      const replaceInWritings = !!document.getElementById('reviseWritings')?.checked;
+      for (const plan of plans) {
+        const res = await applyRevision(plan, reason, note, { replaceInWritings });
+        for (const k of Object.keys(total)) total[k] += res[k] || 0;
+      }
       modal.classList.add('hidden');
-      showToast(tr('revise.done', res), 'success');
+      showToast(tr('revise.done', total), 'success');
+      // the app's copy no longer has the name; the file it came from, and earlier backups, still do
+      if (reason === 'pseudonym') await showNotice(tr('dtext.pseudoAfter'));
     } catch (e) {
       console.error(e);
       await showNotice(tr('revise.failed', { error: e?.message || String(e) }));
@@ -209,8 +230,138 @@ function openRevisionDialog(plan, fileName) {
   modal.classList.remove('hidden');
 }
 
+// ---- Correcting in the app: find and replace, or edit the text ----
+// A document's blocks after its text was edited. A CSV document keeps one answer per line, each with its label
+// (participant · question): lines may change, not be added, removed or emptied. Other documents: one block per line
+// with text (as at import).
+function blocksAfterEdit(doc, text) {
+  const lines = text.split('\n');
+  if (doc.kind === 'csv') {
+    if (lines.length !== doc.blocks.length || lines.some(l => !l.trim())) throw new Error(tr('dtext.csvLines', { n: doc.blocks.length }));
+    let pos = 0;
+    return lines.map((l, i) => { const b = { s: pos, e: pos + l.length, label: doc.blocks[i].label }; pos += l.length + 1; return b; });
+  }
+  const blocks = [];
+  let pos = 0;
+  for (const l of lines) { if (l.trim()) blocks.push({ s: pos, e: pos + l.length, label: '' }); pos += l.length + 1; }
+  if (!blocks.length) throw new Error(tr('imp.noText'));
+  return blocks;
+}
+// The plans for an edit: [{ doc, text }] → plans of the documents whose text changes (an error names the document)
+function planEdits(edits) {
+  const plans = [];
+  for (const { doc, text } of edits) {
+    if (text === doc.text) continue;
+    try { plans.push(planRevision(doc, text, blocksAfterEdit(doc, text))); }
+    catch (e) { throw new Error(`${doc.name}: ${e.message}`); }
+  }
+  return plans;
+}
+// Every occurrence of find in text (exact, case-sensitive), replaced. Both are taken in NFC, as the text is.
+function replaceAllIn(text, find, rep) {
+  const f = find.normalize('NFC');
+  return f ? text.split(f).join(rep.normalize('NFC')) : text;
+}
+
+function openTextEdit(mode) {
+  const doc = docById(state.activeDocId);
+  if (!doc) return;
+  flushAllPendingSaves();
+  const modal = document.getElementById('textEditModal');
+  const body = document.getElementById('textEditBody');
+  const next = document.getElementById('textEditNext');
+  document.getElementById('textEditTitle').textContent = tr(mode === 'replace' ? 'dtext.replaceTitle' : 'dtext.editTitle', { doc: doc.name });
+  const help = `<p class="text-[11px] text-slate-500 leading-relaxed">${escapeHtml(tr('dtext.help'))}</p>`;
+  if (mode === 'replace') {
+    body.innerHTML = `${help}
+      <label class="block text-xs font-semibold text-slate-600">${escapeHtml(tr('dtext.find'))}
+        <input id="textEditFind" class="mt-1 w-full text-sm border border-slate-300 rounded px-2 py-1.5 focus:outline-none focus:border-teal-500"></label>
+      <label class="block text-xs font-semibold text-slate-600">${escapeHtml(tr('dtext.with'))}
+        <input id="textEditWith" class="mt-1 w-full text-sm border border-slate-300 rounded px-2 py-1.5 focus:outline-none focus:border-teal-500" placeholder="${escapeHtml(tr('dtext.withPh'))}"></label>
+      <div class="flex flex-wrap gap-4 text-xs text-slate-700">
+        <label class="flex items-center gap-1.5"><input type="radio" name="textEditScope" value="doc" checked> ${escapeHtml(tr('dtext.scopeDoc'))}</label>
+        <label class="flex items-center gap-1.5"><input type="radio" name="textEditScope" value="all"> ${escapeHtml(tr('dtext.scopeAll'))}</label>
+      </div>
+      <p id="textEditCount" class="text-[11px] text-slate-500"></p>`;
+    const find = body.querySelector('#textEditFind'), withEl = body.querySelector('#textEditWith');
+    const targets = () => (body.querySelector('input[name="textEditScope"]:checked').value === 'all' ? state.docs : [doc]);
+    const count = () => {
+      const f = find.value.normalize('NFC');
+      if (!f) { body.querySelector('#textEditCount').textContent = ''; next.disabled = true; return; }
+      const hits = targets().map(d => d.text.split(f).length - 1).filter(n => n > 0);
+      body.querySelector('#textEditCount').textContent = tr('dtext.count', { n: hits.reduce((a, b) => a + b, 0), d: hits.length });
+      next.disabled = !hits.length || f === withEl.value.normalize('NFC');
+    };
+    body.oninput = count; body.onchange = count; // one handler each: the body is reused every time the dialog opens
+    count();
+    next.onclick = () => reviewEdits(targets().map(d => ({ doc: d, text: replaceAllIn(d.text, find.value, withEl.value) })));
+    setTimeout(() => find.focus(), 0);
+  } else {
+    body.innerHTML = `${help}
+      ${doc.kind === 'csv' ? `<p class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1">${escapeHtml(tr('dtext.csvHelp'))}</p>` : ''}
+      <textarea id="textEditArea" rows="18" spellcheck="false" class="w-full text-sm leading-relaxed border border-slate-300 rounded-lg px-3 py-2 resize-y focus:outline-none focus:border-teal-500">${escapeHtml(doc.text)}</textarea>`;
+    const area = body.querySelector('#textEditArea');
+    body.oninput = null; body.onchange = null;
+    next.disabled = false;
+    next.onclick = () => reviewEdits([{ doc, text: area.value.replace(/\r\n?/g, '\n').normalize('NFC') }]);
+  }
+  modal.classList.remove('hidden');
+  modal.dataset.dirty = '';
+}
+async function reviewEdits(edits) {
+  let plans;
+  try { plans = planEdits(edits); } catch (e) { await showNotice(e.message); return; }
+  if (!plans.length) { showToast(tr('dtext.nothing')); return; }
+  const modal = document.getElementById('textEditModal');
+  modal.dataset.dirty = ''; // closing it is not discarding: the edit goes on to the review
+  modal.classList.add('hidden');
+  openRevisionDialog(plans, { edit: true });
+}
+
+// ---- Downloading a document's text (e.g. to keep the corrected version as the new source file) ----
+function docFileStem(doc) {
+  return (doc.name || 'document').replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]+/g, '_') || 'document';
+}
+async function downloadDocText(kind) {
+  const doc = docById(state.activeDocId);
+  if (!doc) return;
+  const stem = `${docFileStem(doc)}_${new Date().toISOString().slice(0, 10)}`;
+  if (kind === 'txt') {
+    downloadBlob(new Blob([doc.text + '\n'], { type: 'text/plain;charset=utf-8' }), `${stem}.txt`);
+  } else if (kind === 'csv') {
+    // one row per answer: who, which question, the text (the columns not chosen at import were never kept)
+    const rows = doc.blocks.map(b => {
+      const label = b.label || '', cut = label.lastIndexOf(' · ');
+      return [cut >= 0 ? label.slice(0, cut) : label, cut >= 0 ? label.slice(cut + 3) : '', doc.text.slice(b.s, b.e)];
+    });
+    downloadBlob(new Blob([rowsToCsv([tr('dtext.csvId'), tr('dtext.csvQuestion'), tr('dtext.csvText')], rows)], { type: 'text/csv;charset=utf-8' }), `${stem}.csv`);
+  } else {
+    if (typeof docx === 'undefined') { await showNotice(tr('err.docxLib')); return; }
+    const d = new docx.Document({ sections: [{ children: doc.text.split('\n').map(l => new docx.Paragraph({ text: l })) }] });
+    downloadBlob(await docx.Packer.toBlob(d), `${stem}.docx`);
+  }
+  // the text leaves the app: noted in the record, as other exports are
+  await recordLog({ category: 'system', ak: 'log.textDownloaded', ap: { doc: doc.name, kind: kind.toUpperCase() } });
+}
+
 function setupRevisionEvents() {
   const input = document.getElementById('reviseInput');
-  document.getElementById('reviseDocBtn').onclick = () => input.click();
+  const btn = document.getElementById('docTextBtn'), menu = document.getElementById('docTextMenu');
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    const csv = docById(state.activeDocId)?.kind === 'csv';
+    menu.querySelectorAll('.dtext-csv').forEach(x => x.classList.toggle('hidden', !csv));
+    menu.querySelectorAll('.dtext-notcsv').forEach(x => x.classList.toggle('hidden', csv));
+    menu.classList.toggle('hidden');
+  };
+  document.addEventListener('click', () => menu.classList.add('hidden'));
+  delegateActions(menu, {
+    'dtext-replace': () => { menu.classList.add('hidden'); openTextEdit('replace'); },
+    'dtext-edit': () => { menu.classList.add('hidden'); openTextEdit('edit'); },
+    'dtext-file': () => { menu.classList.add('hidden'); input.click(); },
+    'dtext-txt': () => { menu.classList.add('hidden'); return downloadDocText('txt'); },
+    'dtext-docx': () => { menu.classList.add('hidden'); return downloadDocText('docx'); },
+    'dtext-csv': () => { menu.classList.add('hidden'); return downloadDocText('csv'); }
+  });
   input.onchange = async () => { const f = input.files[0]; input.value = ''; await startRevision(f); };
 }

@@ -22,8 +22,9 @@ RTARG mapping. You can open the app there without downloading anything.
 * **Four tabs:** Familiarise & Code · Themes (board and thematic map) · Record & Journal · Writing up.
 * **Coding:** overlapping codes, in-vivo codes, key extracts (★), memos, search across documents, adjustable extract
   ranges, merging and splitting codes, speaker tags kept as a separate layer, participant attributes.
-* **Corrected transcripts:** replace a coded document with a corrected version; the texts are aligned exactly and coding
-  and speaker tags are carried over.
+* **Corrected transcripts:** correct a coded document in the app (find and replace across documents, or edit the text)
+  or with a corrected file; the texts are aligned exactly and coding and speaker tags are carried over. The corrected
+  text can be downloaded (.txt / .docx, or .csv for survey answers) to replace the source file.
 * **Analysis record:** every interpretive change is logged with time and researcher, next to a reflexive journal; Undo
   (Ctrl/⌘+Z) reverts one change and keeps later work.
 * **Write-up:** analytic narrative per theme, supporting tables, the thematic map as a figure; rich copy, Markdown,
@@ -51,7 +52,8 @@ Audio, video, images and PDF are not read, and the app does not transcribe.
   texts) regularly; **Restore backup** opens it again, also backups made by earlier versions.
 * *Backup without document texts* (gear menu) writes the analysis and the texts as two files, so the texts can stay on
   approved storage: see [Sensitive data](https://jdaeyun.github.io/reflexive-thematic-analysis-canvas/en/guide.html#sensitive).
-* The app does not pseudonymise data. A missed name can be corrected later with a corrected version of the document.
+* The app does not pseudonymise data. A missed name can be corrected later (Find and replace, reason *a missed
+  pseudonym*): it is removed from the project, including the analysis record.
 
 ## Running it
 

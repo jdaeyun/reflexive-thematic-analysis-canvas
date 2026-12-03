@@ -275,6 +275,15 @@ function participantBatch() {
   };
 }
 
+// A column of dates or times: a name that says so, or (almost) every value shaped like one
+const DATE_VALUE = /^\s*(\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})([ T]+\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?\s*(Z|[AP]M|[+-]\d{2}:?\d{2}|GMT[+-]?\d*)?)?\s*$/i;
+const DATE_NAME = /^(time ?stamp|date|time|submitted( at)?|submission (date|time)|start(ed)? (date|time)|end (date|time)|completed( at)?|タイムスタンプ|日時|日付|回答日時?|送信日時|開始日時|終了日時)$/i;
+function isDateColumn(name, values) {
+  if (DATE_NAME.test(String(name || '').trim())) return true;
+  const filled = values.map(v => String(v ?? '').trim()).filter(Boolean);
+  return filled.length > 0 && filled.filter(v => DATE_VALUE.test(v)).length / filled.length >= 0.8;
+}
+
 // ========================================================
 // CSV IMPORT DIALOG
 // ========================================================
@@ -290,11 +299,15 @@ function openCsvImportDialog(filename, text, encoding, { buildOnly = false } = {
     // Guess: the longest average column is free text; a column named like ID is the participant
     const avgLen = header.map((_, ci) => data.reduce((a, r) => a + String(r[ci] || '').length, 0) / data.length);
     const idGuess = header.findIndex(h => /^(id|participant|respondent|no\.?|番号|回答者|参加者|対象者|ID)/i.test(h));
-    const textGuess = avgLen.map((v, i) => ({ v, i })).filter(x => x.i !== idGuess && x.v >= 15).map(x => x.i);
+    // Date / time columns (e.g. a form's timestamp) are left out by default: not text to code, unique per person as an
+    // attribute, and a way back to who answered. Ticking one as an attribute still works.
+    const dateCols = header.map((h, ci) => ci).filter(ci => ci !== idGuess && isDateColumn(header[ci], data.map(r => r[ci])));
+    const textGuess = avgLen.map((v, i) => ({ v, i })).filter(x => x.i !== idGuess && x.v >= 15 && !dateCols.includes(x.i)).map(x => x.i);
 
     const modal = document.getElementById('csvModal');
     document.getElementById('csvModalTitle').textContent = filename;
-    document.getElementById('csvModalInfo').textContent = tr('csv.info', { rows: data.length, cols: header.length, enc: encodingLabel(encoding) });
+    document.getElementById('csvModalInfo').textContent = tr('csv.info', { rows: data.length, cols: header.length, enc: encodingLabel(encoding) }) +
+      (dateCols.length ? ` ${tr('csv.dateCols', { cols: dateCols.map(ci => header[ci]).join(', ') })}` : '');
     const tbody = document.getElementById('csvColumnRows');
     tbody.innerHTML = header.map((h, i) => `
       <tr class="border-b border-slate-100">
@@ -302,7 +315,7 @@ function openCsvImportDialog(filename, text, encoding, { buildOnly = false } = {
         <td class="py-1.5 pr-2 text-[11px] text-slate-500 max-w-[260px] truncate">${escapeHtml(clip(data[0][i], 60))}</td>
         <td class="py-1.5 text-center"><input type="radio" name="csvIdCol" value="${i}" ${i === idGuess ? 'checked' : ''}></td>
         <td class="py-1.5 text-center"><input type="checkbox" class="csv-text" value="${i}" ${textGuess.includes(i) ? 'checked' : ''}></td>
-        <td class="py-1.5 text-center"><input type="checkbox" class="csv-attr" value="${i}" ${!textGuess.includes(i) && i !== idGuess ? 'checked' : ''}></td>
+        <td class="py-1.5 text-center"><input type="checkbox" class="csv-attr" value="${i}" ${!textGuess.includes(i) && i !== idGuess && !dateCols.includes(i) ? 'checked' : ''}></td>
       </tr>`).join('') + `
       <tr><td class="py-1.5 text-[11px] text-slate-500" colspan="2">${escapeHtml(tr('csv.noIdCol'))}</td>
         <td class="py-1.5 text-center"><input type="radio" name="csvIdCol" value="-1" ${idGuess < 0 ? 'checked' : ''}></td><td></td><td></td></tr>`;
