@@ -709,11 +709,27 @@ async function toggleKeyExtract(seg) {
   await saveChange([{ store: 'segments', put: { ...seg, key } }], { category: 'coding', ak: key ? 'log.keySet' : 'log.keyUnset', detail: `“${clip(seg.text, 120)}”` });
   renderViewer(); renderSegmentPanel();
 }
+// Codes a removal leaves with no extract at all and that hold nothing of the researcher's own (no description, in no
+// theme): e.g. an in-vivo code whose text is uncoded again. They go with the extract (one Undo brings both back);
+// a code with a description or in a theme stays, and so does one made in advance without any text.
+function codesLeftEmpty(codeIds, segId) {
+  return codeIds.map(id => codeById(id)).filter(c => c && !(c.description || '').trim() && !(c.themeIds || []).length
+    && !state.segments.some(s => s.id !== segId && s.codeIds.includes(c.id)));
+}
+const emptyCodeEntries = codes => codes.map(c => ({ category: 'codebook', ak: 'log.codeDeleted', ap: { code: c.name }, dk: 'log.d.lastExtract' }));
+function toastEmptyCodes(codes) {
+  if (codes.length) undoToast(tr('toast.emptyCodeRemoved', { codes: codes.map(c => c.name).join(', ') }));
+}
 async function uncodeSegment(seg, codeId) {
   if (seg.codeIds.length === 1) { await deleteSegment(seg); return; }
   const c = codeById(codeId);
-  await saveChange([{ store: 'segments', put: { ...seg, codeIds: seg.codeIds.filter(x => x !== codeId) } }], { category: 'coding', ak: 'log.uncoded', ap: { code: c?.name || '' }, detail: `“${clip(seg.text, 120)}”` });
+  const empty = codesLeftEmpty([codeId], seg.id);
+  if (empty.length) pushUndo(['undo.deleteCode', { code: c?.name || '' }], ['segments', 'codes']);
+  await saveChange([{ store: 'segments', put: { ...seg, codeIds: seg.codeIds.filter(x => x !== codeId) } }, ...delOps('codes', empty.map(x => x.id))],
+    [{ category: 'coding', ak: 'log.uncoded', ap: { code: c?.name || '' }, detail: `“${clip(seg.text, 120)}”` }, ...emptyCodeEntries(empty)]);
+  if (empty.length) commitUndo();
   renderViewer(); renderCodebook(); renderSegmentPanel();
+  toastEmptyCodes(empty);
 }
 
 // What the Coding tab's buttons do (data-action; one listener per panel, set up once in setupCodingEvents)
@@ -741,12 +757,15 @@ const CODING_ACTIONS = {
 };
 
 async function deleteSegment(seg) {
-  pushUndo(['undo.removeExtract', {}], ['segments', 'themes']);
+  const empty = codesLeftEmpty(seg.codeIds, seg.id);
+  pushUndo(['undo.removeExtract', {}], ['segments', 'themes', 'codes']);
   const themeOps = putOps('themes', state.themes.filter(t => (t.excludedSegIds || []).includes(seg.id)).map(t => ({ ...t, excludedSegIds: t.excludedSegIds.filter(id => id !== seg.id) })));
-  await saveChange([{ store: 'segments', del: seg.id }, ...themeOps], { category: 'coding', ak: 'log.extractRemoved', detail: `${seg.codeIds.map(c => codeById(c)?.name).filter(Boolean).join(', ')} · “${clip(seg.text, 120)}”` });
+  await saveChange([{ store: 'segments', del: seg.id }, ...themeOps, ...delOps('codes', empty.map(c => c.id))],
+    [{ category: 'coding', ak: 'log.extractRemoved', detail: `${seg.codeIds.map(c => codeById(c)?.name).filter(Boolean).join(', ')} · “${clip(seg.text, 120)}”` }, ...emptyCodeEntries(empty)]);
   commitUndo();
   state.activeSegId = null;
   renderViewer(); renderDocList(); renderCodebook(); renderSegmentPanel();
+  toastEmptyCodes(empty);
 }
 
 function setupCodingEvents() {

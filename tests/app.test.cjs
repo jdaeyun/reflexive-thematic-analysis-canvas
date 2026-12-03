@@ -1499,3 +1499,28 @@ test('a text selection stays while coding it, and goes when clicking elsewhere',
   assert.equal(await page.evaluate(() => state.pendingSel), null);
   await close();
 });
+
+test('removing the only extract of a code removes the code too, unless it holds a description or a theme; Undo brings both back', async () => {
+  const { page, close } = await openApp();
+  const ids = await seed(page);
+  const r = await page.evaluate(async ({ docId }) => {
+    // an in-vivo code, then its text uncoded
+    state.pendingSel = { docId, s: 31, e: 57, text: docById(docId).text.slice(31, 57) };
+    await inVivoCode();
+    const code = state.codes.find(c => c.name === docById(docId).text.slice(31, 57));
+    const seg = state.segments.find(s => s.codeIds.includes(code.id) && s.codeIds.length === 1)
+      || state.segments.find(s => s.codeIds.includes(code.id));
+    await uncodeSegment(seg, code.id);
+    const gone = !state.codes.some(c => c.id === code.id);
+    const logged = state.logs.some(l => l.ak === 'log.codeDeleted' && l.dk === 'log.d.lastExtract');
+    await performUndo();
+    const back = state.codes.some(c => c.id === code.id) && state.segments.some(s => s.codeIds.includes(code.id));
+    // a code with a description stays when its last extract goes
+    const kept = state.codes.find(c => c.name === 'A');
+    await saveChange([{ store: 'codes', put: { ...kept, description: 'being alone at first' } }]);
+    await deleteSegment(state.segments.find(s => s.codeIds.includes(kept.id)));
+    return { gone, logged, back, keptStays: state.codes.some(c => c.id === kept.id) };
+  }, ids);
+  assert.deepEqual(r, { gone: true, logged: true, back: true, keptStays: true });
+  await close();
+});

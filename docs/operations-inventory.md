@@ -61,12 +61,12 @@ Every flag is an exception allowed on purpose (`ALLOWED` in the script; `--rules
 | 647 | `deleteCode` |  | saveChange(segments, codes) | codebook · `log.codeDeleted` | undo.deleteCode |  |  |
 | 695 | `renderSegmentPanel` | `bindPendingCommit(memo)` | saveChange(segments) |  |  |  | `mutate-first` `no-log` |
 | 707 | `toggleKeyExtract` |  | saveChange(segments) | coding · `key ? 'log.keySet' : 'log.keyUnset'` |  |  |  |
-| 712 | `uncodeSegment` |  | saveChange(segments) | coding · `log.uncoded` | via deleteSegment | deleteSegment |  |
-| 743 | `deleteSegment` |  | saveChange(segments) | coding · `log.extractRemoved` | undo.removeExtract |  |  |
-| 778 | `setupCodingEvents` | `document.getElementById('docDefaultParticipant').onchange` | saveChange(docs) | participants · `log.defaultPar` |  |  |  |
-| 787 | `setupCodingEvents` | `bindPendingCommit(docNote)` | saveChange(docs) | familiarisation · `log.famNotes` |  |  | `mutate-first` |
-| 816 | `resizeSegment` |  | saveChange(segments) | coding · `log.extractResized` | undo.resizeExtract |  |  |
-| 1041 | `splitCode` |  | saveChange(codes, segments) | codebook · `keep ? 'log.codeSplitCopy' : 'log.codeSplit'` | undo.split | makeCode |  |
+| 723 | `uncodeSegment` |  | saveChange(segments, codes) | coding · `log.uncoded` | undo.deleteCode | deleteSegment |  |
+| 759 | `deleteSegment` |  | saveChange(segments, codes) | coding · `log.extractRemoved` | undo.removeExtract |  |  |
+| 797 | `setupCodingEvents` | `document.getElementById('docDefaultParticipant').onchange` | saveChange(docs) | participants · `log.defaultPar` |  |  |  |
+| 806 | `setupCodingEvents` | `bindPendingCommit(docNote)` | saveChange(docs) | familiarisation · `log.famNotes` |  |  | `mutate-first` |
+| 835 | `resizeSegment` |  | saveChange(segments) | coding · `log.extractResized` | undo.resizeExtract |  |  |
+| 1060 | `splitCode` |  | saveChange(codes, segments) | codebook · `keep ? 'log.codeSplitCopy' : 'log.codeSplit'` | undo.split | makeCode |  |
 
 ## app/js/revise.js (2)
 
