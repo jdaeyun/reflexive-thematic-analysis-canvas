@@ -1479,3 +1479,48 @@ test('the right column of tab 1 can be resized by dragging its border, and doubl
   assert.equal(reset.saved, null);
   await close();
 });
+
+test('a text selection stays while coding it, and goes when clicking elsewhere', async () => {
+  const { page, close } = await openApp();
+  await seed(page);
+  await page.evaluate(() => switchTab('code'));
+  const select = () => page.evaluate(() => {
+    const span = document.querySelector('#viewerBody .ta-block [data-s]');
+    const r = document.createRange(); r.setStart(span.firstChild, 0); r.setEnd(span.firstChild, Math.min(10, span.textContent.length));
+    const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); return captureSelection();
+  });
+  assert.ok(await select());
+  await page.click('#codeSearch'); // the right column uses the selection
+  assert.ok(await page.evaluate(() => !!state.pendingSel), 'kept after a click in the right column');
+  await page.click('#docList'); // elsewhere: the document list
+  assert.equal(await page.evaluate(() => state.pendingSel), null);
+  assert.ok(await select());
+  await page.mouse.click(5, 5); // the very corner of the window (the header)
+  assert.equal(await page.evaluate(() => state.pendingSel), null);
+  await close();
+});
+
+test('removing the only extract of a code removes the code too, unless it holds a description or a theme; Undo brings both back', async () => {
+  const { page, close } = await openApp();
+  const ids = await seed(page);
+  const r = await page.evaluate(async ({ docId }) => {
+    // an in-vivo code, then its text uncoded
+    state.pendingSel = { docId, s: 31, e: 57, text: docById(docId).text.slice(31, 57) };
+    await inVivoCode();
+    const code = state.codes.find(c => c.name === docById(docId).text.slice(31, 57));
+    const seg = state.segments.find(s => s.codeIds.includes(code.id) && s.codeIds.length === 1)
+      || state.segments.find(s => s.codeIds.includes(code.id));
+    await uncodeSegment(seg, code.id);
+    const gone = !state.codes.some(c => c.id === code.id);
+    const logged = state.logs.some(l => l.ak === 'log.codeDeleted' && l.dk === 'log.d.lastExtract');
+    await performUndo();
+    const back = state.codes.some(c => c.id === code.id) && state.segments.some(s => s.codeIds.includes(code.id));
+    // a code with a description stays when its last extract goes
+    const kept = state.codes.find(c => c.name === 'A');
+    await saveChange([{ store: 'codes', put: { ...kept, description: 'being alone at first' } }]);
+    await deleteSegment(state.segments.find(s => s.codeIds.includes(kept.id)));
+    return { gone, logged, back, keptStays: state.codes.some(c => c.id === kept.id) };
+  }, ids);
+  assert.deepEqual(r, { gone: true, logged: true, back: true, keptStays: true });
+  await close();
+});
