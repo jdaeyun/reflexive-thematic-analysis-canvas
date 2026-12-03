@@ -6,7 +6,7 @@
 // ========================================================
 // INDEXEDDB
 // ========================================================
-const TA_DB_NAME = 'ReflexiveThematicAnalysisCanvasDB';
+const TA_DB_NAME = DEMO_MODE ? 'ReflexiveThematicAnalysisCanvasDB_demo' : 'ReflexiveThematicAnalysisCanvasDB'; // ?demo: its own
 const TA_DB_VERSION = 1;
 // docs: imported sources (plain text, fixed at import) · segments: coded extracts · ptags: participant ranges
 // codes · themes · participants · logs: audit trail + reflexive journal · meta: project settings

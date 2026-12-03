@@ -9,6 +9,7 @@ declare const Papa: any;
 interface Window {
   TA_CANVAS: { version: string; released: string; doi?: string; conceptDoi?: string; [k: string]: any };
   taReady?: boolean;
+  TA_DEMO?: Record<string, any>; // the demo project per language (app/demo/demo-{ja,en}.js, loaded in ?demo)
 }
 
 // A change to one stored record (saveChange, applyOps): put a whole record, or delete one by id; the project record is

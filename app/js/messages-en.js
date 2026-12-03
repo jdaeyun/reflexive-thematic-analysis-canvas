@@ -18,6 +18,9 @@ I18N.en = {
   'undo.title': 'Undo: {label} (Ctrl+Z)', 'undo.none': 'Nothing to undo',
   'drop.title': 'Drop files here', 'drop.body': '.txt · .csv · .docx · .doc · .qdpx — the text stays in this browser.',
   // header
+  'demo.title': 'Demo', 'demo.banner': 'Demo: an analysis of fictional practice data, kept apart from your own project. Change anything you like.',
+  'demo.reset': 'Start the demo again', 'demo.leave': 'Leave the demo', 'demo.resetConfirm': 'Start the demo again from the beginning? Changes made in the demo are lost (your own project is not affected).',
+  'demo.resetDone': 'The demo starts again', 'demo.failed': 'The demo could not be loaded ({error}).',
   'multiTab.text': 'This project is also open in another tab or window. Changes made in one are not shown in the other and can overwrite each other: keep working in one tab only.', 'multiTab.dismiss': 'Dismiss',
   'hdr.title': 'Reflexive Thematic Analysis', 'hdr.prototype': 'BETA', 'hdr.projectSetup': 'Project setup', 'hdr.untitled': 'Untitled project',
   'hdr.researcher': 'Researcher', 'hdr.researcherTitle': 'Your name or initials (recorded in the analysis record)', 'hdr.initials': 'Initials',

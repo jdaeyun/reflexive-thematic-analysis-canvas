@@ -57,7 +57,8 @@ Audio, video, images and PDF are not read, and the app does not transcribe.
 
 ## Running it
 
-* **Online:** open the app from the website.
+* **Online:** open the app from the website, or [the demo](https://jdaeyun.github.io/reflexive-thematic-analysis-canvas/ta_canvas.html?demo):
+  the practice data already analysed (fictional, kept apart from your own project; `demo.html` in the offline edition).
 * **Offline:** download `reflexive-thematic-analysis-canvas-offline.zip` from the
   [latest release](https://github.com/jdaeyun/reflexive-thematic-analysis-canvas/releases/latest), unzip it and
   double-click `ta_canvas.html` (a desktop browser: Chrome, Edge, Firefox or Safari).

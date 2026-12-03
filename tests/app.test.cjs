@@ -1424,3 +1424,58 @@ test('an edit with empty lines and trailing spaces is read like an import (text 
   assert.deepEqual(r.blocks, ['P1: one', 'P1: two, changed']);
   await close();
 });
+
+// ---- Demo and layout ----
+
+test('the demo (?demo) opens a fictional analysis in its own database; the own project is untouched', async () => {
+  const context = await newContext();
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(`${APP_URL}?demo`);
+  await page.waitForFunction(() => window.taReady === true);
+  const demo = await page.evaluate(() => ({
+    db: TA_DB_NAME, docs: state.docs.length, codes: state.codes.length, themes: state.themes.length,
+    banner: !document.getElementById('demoBanner').classList.contains('hidden'), rules: checkInvariants(state)
+  }));
+  assert.equal(demo.db, 'ReflexiveThematicAnalysisCanvasDB_demo');
+  assert.ok(demo.docs >= 4 && demo.codes >= 10 && demo.themes >= 3, JSON.stringify(demo));
+  assert.ok(demo.banner);
+  assert.deepEqual(demo.rules, []);
+  // a change, then "Start the demo again" puts it back
+  const again = await page.evaluate(async () => {
+    const n = state.codes.length;
+    await deleteCode(state.codes[0].id);
+    document.getElementById('demoResetBtn').click();
+    await new Promise(r => setTimeout(r, 800));
+    return { before: n, after: state.codes.length };
+  });
+  assert.equal(again.after, again.before);
+  // the researcher's own project (same browser, no ?demo) is still empty
+  const own = await context.newPage();
+  await own.goto(APP_URL);
+  await own.waitForFunction(() => window.taReady === true);
+  const mine = await own.evaluate(() => ({ db: TA_DB_NAME, docs: state.docs.length, banner: !document.getElementById('demoBanner').classList.contains('hidden') }));
+  assert.deepEqual(mine, { db: 'ReflexiveThematicAnalysisCanvasDB', docs: 0, banner: false });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the right column of tab 1 can be resized by dragging its border, and double-click resets it', async () => {
+  const { page, close } = await openApp();
+  await page.evaluate(() => switchTab('code'));
+  const h = await page.locator('.col-resizer-right').boundingBox();
+  const before = await page.evaluate(() => document.querySelector('.right-col').getBoundingClientRect().width);
+  await page.mouse.move(h.x + h.width / 2, h.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(h.x + h.width / 2 - 80, h.y + 200, { steps: 4 });
+  await page.mouse.up();
+  const after = await page.evaluate(() => ({ w: document.querySelector('.right-col').getBoundingClientRect().width, saved: lsGet('ta_right_w') }));
+  assert.ok(Math.abs(after.w - (before + 80)) <= 2, `${before} → ${after.w}`);
+  assert.equal(Number(after.saved), Math.round(after.w));
+  await page.dblclick('.col-resizer-right');
+  const reset = await page.evaluate(() => ({ w: document.querySelector('.right-col').getBoundingClientRect().width, saved: lsGet('ta_right_w') }));
+  assert.equal(Math.round(reset.w), 320);
+  assert.equal(reset.saved, null);
+  await close();
+});
