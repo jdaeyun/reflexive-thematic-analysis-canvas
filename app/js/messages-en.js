@@ -63,7 +63,7 @@ I18N.en = {
   'spk.confirm': 'Speakers found in “{doc}”:\n\n{list}\n\nTag each line with its speaker? Existing speaker tags on those lines are replaced. Labels such as I, Interviewer or インタビュアー are marked as interviewer and are not counted as participants (change this in Edit participant).',
   // selection & codebook
   'sel.howTo': '<b>How to code:</b> select text, then click a code (or type a new one and press Enter). You can also drag a code onto a line. Click highlighted text to see its codes.',
-  'sel.title': 'Selected text', 'sel.clear': 'Clear (Esc)', 'sel.inVivo': 'In-vivo code', 'sel.inVivoTitle': 'Create a code named with these exact words',
+  'sel.title': 'Selected text', 'sel.clear': 'Clear (Esc)', 'sel.inVivo': 'Code with these words', 'sel.inVivoTitle': 'Create a code named with the selected words, as they are, and apply it (an in-vivo code)',
   'sel.clearSpeaker': 'Clear speaker', 'sel.clearSpeakerTitle': 'Remove speaker tags inside the selection', 'sel.speakerHint': 'Speaker: press “Tag” in the participant list',
   'code.title': 'Codes', 'code.countsShort': 'extr./part.', 'code.countsHeader': 'extracts / participants',
   'code.newPh': 'New code — type and press Enter', 'code.newTitle': 'Applies to the selected text, or adds to the extract shown above', 'code.filterPh': 'Filter codes…',

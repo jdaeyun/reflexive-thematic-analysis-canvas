@@ -55,7 +55,7 @@ I18N.ja = {
   'spk.lines': (p) => `${p.n} 行`,
   'spk.confirm': '「{doc}」で見つかった話者：\n\n{list}\n\n各行に話者のタグを付けますか？ これらの行にある既存の話者タグは置き換えられます。「I」「Interviewer」「インタビュアー」などのラベルは聞き手として扱い、参加者の人数には数えません（「参加者を編集」で変更できます）。',
   'sel.howTo': '<b>コーディングの方法：</b>文章を選んでからコードをクリックします（新しいコード名を入力して Enter でも可）。コードを行にドラッグすることもできます。色の付いた部分をクリックすると、付いているコードが表示されます。',
-  'sel.title': '選択中の文章', 'sel.clear': '解除（Esc）', 'sel.inVivo': 'インビボ・コード', 'sel.inVivoTitle': '選んだ言葉そのものを名前にしたコードを作ります',
+  'sel.title': '選択中の文章', 'sel.clear': '解除（Esc）', 'sel.inVivo': 'この言葉をコード名に', 'sel.inVivoTitle': '選んだ言葉をそのまま名前にしたコードを作り、この文章に付けます（インビボ・コード：参加者の言葉をそのまま使うコード）',
   'sel.clearSpeaker': '話者を解除', 'sel.clearSpeakerTitle': '選択範囲の話者タグを外します', 'sel.speakerHint': '話者：参加者一覧の「タグ」を押します',
   'code.title': 'コード', 'code.countsShort': '抜粋/人', 'code.countsHeader': '抜粋数／参加者数',
   'code.newPh': '新しいコード — 入力して Enter', 'code.newTitle': '選択中の文章に付けます。選択がなければ、上に表示中の抜粋に追加します', 'code.filterPh': 'コードを絞り込む…',

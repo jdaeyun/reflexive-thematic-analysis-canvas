@@ -281,6 +281,7 @@ function captureSelection() {
   state.pendingSel = { docId: doc.id, s, e, text: doc.text.slice(s, e) };
   renderSelectionPanel();
   renderParticipantList();
+  renderCodebook(); // the code list's rows read "click to code" while there is a selection
   return true;
 }
 
@@ -290,11 +291,22 @@ function clearPendingSelection() {
   if (sel) sel.removeAllRanges();
   renderSelectionPanel();
   renderParticipantList();
+  renderCodebook();
 }
 
+// Places that use the selected text (coding it, tagging a speaker, a journal note about it): a click there keeps it
+const KEEPS_SELECTION = '#viewerBody, .right-col, #participantList, .ta-modal, #journalDrawer, #journalHandle, #notePrompt, #toastHost';
 function setupViewerEvents() {
   const body = document.getElementById('viewerBody');
   body.addEventListener('mouseup', () => setTimeout(captureSelection, 0));
+  // A click anywhere else (around the text, the document list, the header, another tab) lets the selection go.
+  // The viewer's scrollbar keeps it, so one can scroll to check something before coding.
+  document.addEventListener('pointerdown', (e) => {
+    if (!state.pendingSel || !(e.target instanceof Element) || e.target.closest(KEEPS_SELECTION)) return;
+    const scroller = e.target.id === 'viewerScroll' ? e.target : null;
+    if (scroller && e.offsetX >= scroller.clientWidth) return;
+    clearPendingSelection();
+  });
   body.addEventListener('click', (e) => {
     const chip = e.target.closest('.margin-chip');
     if (chip) { selectSegment(chip.dataset.seg); return; }

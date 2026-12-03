@@ -50,23 +50,23 @@ Every flag is an exception allowed on purpose (`ALLOWED` in the script; `--rules
 | 78 | `addParticipantFromInput` |  | saveChange(participants) | participants · `log.parAdded` |  |  |  |
 | 99 | `openParticipantEditor` | `document.getElementById('parEditSave').onclick` | saveChange(participants) | participants · `log.parRenamed`<br>participants · `role === 'interviewer' ? 'log.parMarkedInterviewer' : 'log.parMarkedParticipant'` |  |  |  |
 | 115 | `openParticipantEditor` | `document.getElementById('parEditDelete').onclick` | saveChange(ptags, docs, participants) | participants · `log.parDeleted` | undo.deleteParticipant |  |  |
-| 358 | `applyCodeToRange` |  | saveChange(segments) | coding · `log.coded` |  |  |  |
-| 380 | `makeCode` |  | saveChange(codes) | codebook · `log.codeCreated` |  |  |  |
-| 409 | `tagParticipant` |  | saveChange(ptags) | participants · `log.tagged` |  |  |  |
-| 432 | `clearParticipantInSelection` |  | saveChange(ptags) |  |  |  | `no-log` |
-| 451 | `detectSpeakers` |  | saveChange(participants, ptags) | participants · `log.speakersDetected` | undo.detectSpeakers |  |  |
-| 485 | `deleteActiveDocument` |  | saveChange(segments, ptags, docs) | import · `log.docRemoved` | undo.removeDoc |  |  |
-| 590 | `openCodeEditor` | `document.getElementById('codeEditSave').onclick` | saveChange(codes) | codebook · `log.codeRenamed`<br>codebook · `log.codeDesc` | via mergeCodes | mergeCodes |  |
-| 618 | `mergeCodes` |  | saveChange(segments, codes) | codebook · `log.merged` | undo.merge |  |  |
-| 635 | `deleteCode` |  | saveChange(segments, codes) | codebook · `log.codeDeleted` | undo.deleteCode |  |  |
-| 683 | `renderSegmentPanel` | `bindPendingCommit(memo)` | saveChange(segments) |  |  |  | `mutate-first` `no-log` |
-| 695 | `toggleKeyExtract` |  | saveChange(segments) | coding · `key ? 'log.keySet' : 'log.keyUnset'` |  |  |  |
-| 700 | `uncodeSegment` |  | saveChange(segments) | coding · `log.uncoded` | via deleteSegment | deleteSegment |  |
-| 731 | `deleteSegment` |  | saveChange(segments) | coding · `log.extractRemoved` | undo.removeExtract |  |  |
-| 766 | `setupCodingEvents` | `document.getElementById('docDefaultParticipant').onchange` | saveChange(docs) | participants · `log.defaultPar` |  |  |  |
-| 775 | `setupCodingEvents` | `bindPendingCommit(docNote)` | saveChange(docs) | familiarisation · `log.famNotes` |  |  | `mutate-first` |
-| 804 | `resizeSegment` |  | saveChange(segments) | coding · `log.extractResized` | undo.resizeExtract |  |  |
-| 1029 | `splitCode` |  | saveChange(codes, segments) | codebook · `keep ? 'log.codeSplitCopy' : 'log.codeSplit'` | undo.split | makeCode |  |
+| 370 | `applyCodeToRange` |  | saveChange(segments) | coding · `log.coded` |  |  |  |
+| 392 | `makeCode` |  | saveChange(codes) | codebook · `log.codeCreated` |  |  |  |
+| 421 | `tagParticipant` |  | saveChange(ptags) | participants · `log.tagged` |  |  |  |
+| 444 | `clearParticipantInSelection` |  | saveChange(ptags) |  |  |  | `no-log` |
+| 463 | `detectSpeakers` |  | saveChange(participants, ptags) | participants · `log.speakersDetected` | undo.detectSpeakers |  |  |
+| 497 | `deleteActiveDocument` |  | saveChange(segments, ptags, docs) | import · `log.docRemoved` | undo.removeDoc |  |  |
+| 602 | `openCodeEditor` | `document.getElementById('codeEditSave').onclick` | saveChange(codes) | codebook · `log.codeRenamed`<br>codebook · `log.codeDesc` | via mergeCodes | mergeCodes |  |
+| 630 | `mergeCodes` |  | saveChange(segments, codes) | codebook · `log.merged` | undo.merge |  |  |
+| 647 | `deleteCode` |  | saveChange(segments, codes) | codebook · `log.codeDeleted` | undo.deleteCode |  |  |
+| 695 | `renderSegmentPanel` | `bindPendingCommit(memo)` | saveChange(segments) |  |  |  | `mutate-first` `no-log` |
+| 707 | `toggleKeyExtract` |  | saveChange(segments) | coding · `key ? 'log.keySet' : 'log.keyUnset'` |  |  |  |
+| 712 | `uncodeSegment` |  | saveChange(segments) | coding · `log.uncoded` | via deleteSegment | deleteSegment |  |
+| 743 | `deleteSegment` |  | saveChange(segments) | coding · `log.extractRemoved` | undo.removeExtract |  |  |
+| 778 | `setupCodingEvents` | `document.getElementById('docDefaultParticipant').onchange` | saveChange(docs) | participants · `log.defaultPar` |  |  |  |
+| 787 | `setupCodingEvents` | `bindPendingCommit(docNote)` | saveChange(docs) | familiarisation · `log.famNotes` |  |  | `mutate-first` |
+| 816 | `resizeSegment` |  | saveChange(segments) | coding · `log.extractResized` | undo.resizeExtract |  |  |
+| 1041 | `splitCode` |  | saveChange(codes, segments) | codebook · `keep ? 'log.codeSplitCopy' : 'log.codeSplit'` | undo.split | makeCode |  |
 
 ## app/js/revise.js (2)
 
