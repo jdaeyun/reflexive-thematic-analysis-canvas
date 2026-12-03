@@ -33,7 +33,7 @@ const ALLOWED = {
   'coding.js clearParticipantInSelection': { flags: ['no-log'], why: 'speaker bookkeeping (like tagging on import), not an interpretive change' },
   'coding.js renderSegmentPanel bindPendingCommit(memo)': { flags: ['mutate-first', 'no-log'], why: TEXT_FIELD + '; memos are the researcher\'s own writing, not logged' },
   'coding.js setupCodingEvents bindPendingCommit(docNote)': { flags: ['mutate-first'], why: TEXT_FIELD },
-  'revise.js applyRevision': { flags: ['mutate-first'], why: WHOLE },
+  'revise.js applyRevisions': { flags: ['mutate-first'], why: WHOLE },
   'themes.js bindThemeCards bindPendingCommit(nameEl)': { flags: ['mutate-first'], why: TEXT_FIELD },
   'themes.js bindThemeCards bindPendingCommit(box)': { flags: ['mutate-first'], why: TEXT_FIELD },
   'themes.js moveTheme': { flags: ['no-log'], why: 'the order of themes on the board is layout' },

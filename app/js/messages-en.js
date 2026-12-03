@@ -194,6 +194,7 @@ I18N.en = {
   'dtext.summary': '“{doc}”: {edits} change(s). Coded extracts: {same} unchanged (only moved), {changed} with changed wording, {lost} whose text was deleted.',
   'dtext.nothing': 'Nothing would change.',
   'dtext.pseudoAfter': 'The name is gone from this project. The file you imported, earlier backups and earlier exports still contain it: replace the source file with the corrected text (Download the text) and delete the old backups and exports.',
+  'dtext.pseudoAfterFile': 'The name is gone from this project, and the corrected file you chose can be your source file from now on. Earlier backups and exports still contain the name: delete them and make a new backup.',
   'dtext.csvId': 'Participant', 'dtext.csvQuestion': 'Question', 'dtext.csvText': 'Answer',
   'revise.title': 'Replace with a corrected version', 'revise.apply': 'Replace and carry the coding over',
   'revise.summary': '“{doc}” → {file}: {edits} change(s). Coded extracts: {same} unchanged (only moved), {changed} with changed wording, {lost} whose text was deleted.',

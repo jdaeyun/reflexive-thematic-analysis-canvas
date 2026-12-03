@@ -53,46 +53,54 @@ function planRevision(doc, newText, newBlocks) {
 
 // ---- Apply ----
 // reason: 'pseudonym' | 'transcription' | 'other'; note: free text (optional, required for 'other' by the dialog)
-async function applyRevision(plan, reason, note = '', { replaceInWritings = reason === 'pseudonym' } = {}) {
+// Applies one or more plans as ONE change: one Undo step, one pass over the record and the researcher's writing (so a
+// replacement that contains the old wording, e.g. "Tanaka" → "Tanaka-san", is not applied twice), one write of the
+// whole project. If the write fails, nothing changes. Returns the counts over all documents.
+async function applyRevisions(plans, reason, note = '', { replaceInWritings = reason === 'pseudonym' } = {}) {
   await flushAllPendingSaves();
   const pseudo = reason === 'pseudonym';
-  const doc = plan.doc;
   const before = { meta: JSON.parse(JSON.stringify(state.meta)) };
   for (const c of COLLECTIONS) before[c] = JSON.parse(JSON.stringify(state[c]));
-  if (!pseudo) pushUndo(['undo.revise', { doc: doc.name }], ['docs', 'segments', 'ptags', 'themes']);
-  // Only replaced or deleted wording is looked for elsewhere (an insertion removes nothing); longest first
-  // The same trimmed wording as the dialog looked for (planRevision), so what it listed is what gets replaced
-  const pairs = plan.fragments.filter(f => !f.inserted && [...f.from.trim()].length >= 2)
-    .map(f => ({ from: f.from.trim(), to: f.to.trim() })).sort((a, b) => b.from.length - a.from.length);
+  if (!pseudo) pushUndo(['undo.revise', { doc: plans.map(p => p.doc.name).join(', ') }], ['docs', 'segments', 'ptags', 'themes']);
+  // Only replaced or deleted wording is looked for elsewhere (an insertion removes nothing); longest first.
+  // The same trimmed wording as the dialog looked for (planRevision), so what it listed is what gets replaced.
+  const seenPair = new Set();
+  const pairs = plans.flatMap(p => p.fragments).filter(f => !f.inserted && [...f.from.trim()].length >= 2)
+    .map(f => ({ from: f.from.trim(), to: f.to.trim() }))
+    .filter(f => { const k = `${f.from}\u0000${f.to}`; if (seenPair.has(k)) return false; seenPair.add(k); return true; })
+    .sort((a, b) => b.from.length - a.from.length);
   const scrub = t => pairs.reduce((acc, f) => acc.split(f.from).join(f.to), t);
 
-  // The document
-  doc.text = plan.newText;
-  doc.blocks = plan.newBlocks;
-  // Extracts: moved, re-read from the new text, or removed when their text was deleted. Two extracts that now cover
-  // the same range become one (one extract per exact range).
-  const lost = new Set(plan.segs.filter(x => x.status === 'lost').map(x => x.seg.id));
-  const byRange = new Map(), mergedInto = new Map();
-  for (const x of plan.segs) {
-    if (lost.has(x.seg.id)) continue;
-    Object.assign(x.seg, { s: x.s, e: x.e, text: x.text });
-    const key = `${x.s}:${x.e}`, other = byRange.get(key);
-    if (other) {
-      other.codeIds = [...new Set([...other.codeIds, ...x.seg.codeIds])];
-      other.memo = [other.memo, x.seg.memo].filter(Boolean).join('\n');
-      other.key = other.key || x.seg.key;
-      lost.add(x.seg.id);
-      mergedInto.set(x.seg.id, other.id);
-    } else byRange.set(key, x.seg);
+  const lost = new Set(), mergedInto = new Map();
+  for (const plan of plans) {
+    const doc = plan.doc;
+    doc.text = plan.newText;
+    doc.blocks = plan.newBlocks;
+    // Extracts: moved, re-read from the new text, or removed when their text was deleted. Two extracts that now cover
+    // the same range become one (one extract per exact range).
+    for (const x of plan.segs) if (x.status === 'lost') lost.add(x.seg.id);
+    const byRange = new Map();
+    for (const x of plan.segs) {
+      if (lost.has(x.seg.id)) continue;
+      Object.assign(x.seg, { s: x.s, e: x.e, text: x.text });
+      const key = `${x.s}:${x.e}`, other = byRange.get(key);
+      if (other) {
+        other.codeIds = [...new Set([...other.codeIds, ...x.seg.codeIds])];
+        other.memo = [other.memo, x.seg.memo].filter(Boolean).join('\n');
+        other.key = other.key || x.seg.key;
+        lost.add(x.seg.id);
+        mergedInto.set(x.seg.id, other.id);
+      } else byRange.set(key, x.seg);
+    }
+    // Speaker tags follow the same mapping; where a replacement spans two speakers, mapSpeakerRanges (logic.js) keeps
+    // them from overlapping. A tag left empty is removed.
+    const kept = new Set(plan.ptags.map(x => x.pt.id));
+    for (const x of plan.ptags) Object.assign(x.pt, { s: x.s, e: x.e });
+    state.ptags = state.ptags.filter(p => p.docId !== doc.id || kept.has(p.id));
   }
   state.segments = state.segments.filter(s => !lost.has(s.id));
   // a theme that left out an extract now merged into another leaves that one out (as resizeSegment does)
   for (const t of state.themes) if ((t.excludedSegIds || []).some(id => mergedInto.has(id))) t.excludedSegIds = [...new Set(t.excludedSegIds.map(id => mergedInto.get(id) || id))];
-  // Speaker tags follow the same mapping; where a replacement spans two speakers, mapSpeakerRanges (logic.js) keeps them
-  // from overlapping. A tag left empty is removed.
-  const kept = new Set(plan.ptags.map(x => x.pt.id));
-  for (const x of plan.ptags) Object.assign(x.pt, { s: x.s, e: x.e });
-  state.ptags = state.ptags.filter(p => p.docId !== doc.id || kept.has(p.id));
 
   if (pseudo) {
     // Quotes the app wrote into the record (and journal context) are corrected; what the researcher wrote only if chosen
@@ -101,26 +109,38 @@ async function applyRevision(plan, reason, note = '', { replaceInWritings = reas
       if (l.ctx) for (const k of ['extract', 'quote']) if (l.ctx[k] && typeof l.ctx[k].text === 'string') l.ctx[k].text = scrub(l.ctx[k].text);
     }
     if (replaceInWritings) {
-      for (const w of plan.writings) w.item[w.field] = scrub(w.item[w.field]);
+      // each place once, however many plans listed it
+      const done = new Set();
+      for (const w of plans.flatMap(p => p.writings)) {
+        const k = `${w.kind}:${w.item.id || ''}:${w.field}`;
+        if (done.has(k)) continue;
+        done.add(k);
+        w.item[w.field] = scrub(w.item[w.field]);
+      }
       // names quoted in the record (a code or participant renamed above appears in older entries too)
       for (const l of state.logs) {
-        for (const f of ['from', 'to']) if (typeof l[f] === 'string') l[f] = scrub(l[f]);
+        if (!QUOTING_LOGS.has(l.ak)) for (const f of ['from', 'to']) if (typeof l[f] === 'string') l[f] = scrub(l[f]);
         if (l.ap) for (const [k, v] of Object.entries(l.ap)) if (typeof v === 'string') l.ap[k] = scrub(v);
       }
     }
   }
   repairReferences();
   if (!pseudo) commitUndo();
-  // The entry goes into the same write as the corrected project
-  const dp = { changed: plan.counts.changed, lost: plan.counts.lost, edits: plan.counts.edits };
-  const changes = pseudo ? '' : plan.fragments.map(f => `“${clip(f.from, 60)}” → “${clip(f.to, 60)}”`).join('\n');
-  state.logs.push(logEntry({ category: 'familiarisation', ak: 'log.docRevised', ap: { doc: doc.name, reason: `revise.r.${reason}` }, dk: 'log.d.revised', dp, reason: note || '', to: changes }));
+  // One entry per document, in the same write as the corrected project
+  const total = { changed: 0, lost: 0, edits: 0 };
+  for (const plan of plans) {
+    const dp = { changed: plan.counts.changed, lost: plan.counts.lost, edits: plan.counts.edits };
+    for (const k of Object.keys(total)) total[k] += dp[k];
+    const changes = pseudo ? '' : plan.fragments.map(f => `“${clip(f.from, 60)}” → “${clip(f.to, 60)}”`).join('\n');
+    state.logs.push(logEntry({ category: 'familiarisation', ak: 'log.docRevised', ap: { doc: plan.doc.name, reason: `revise.r.${reason}` }, dk: 'log.d.revised', dp, reason: note || '', to: changes }));
+  }
   try {
     await dbReplaceProject(state, state.meta);
   } catch (e) {
     for (const c of COLLECTIONS) state[c] = before[c];
     state.meta = before.meta;
     if (!pseudo) state.undoStack.pop();
+    updateUndoButton();
     renderAll();
     throw e;
   }
@@ -128,7 +148,11 @@ async function applyRevision(plan, reason, note = '', { replaceInWritings = reas
   updateAuditBadge();
   state.activeSegId = null;
   renderAll();
-  return dp;
+  return total;
+}
+// One document (a corrected file)
+function applyRevision(plan, reason, note = '', opts = {}) {
+  return applyRevisions([plan], reason, note, opts);
 }
 
 // ---- Dialog ----
@@ -209,18 +233,14 @@ function openRevisionDialog(plans, source = {}) {
     if (!reason) return;
     if (reason === 'pseudonym' && !await askConfirm(tr('revise.pseudoConfirm'))) return;
     okBtn.disabled = true;
-    const total = { edits: 0, changed: 0, lost: 0 };
     try {
       const note = document.getElementById('reviseNote').value.trim();
       const replaceInWritings = !!document.getElementById('reviseWritings')?.checked;
-      for (const plan of plans) {
-        const res = await applyRevision(plan, reason, note, { replaceInWritings });
-        for (const k of Object.keys(total)) total[k] += res[k] || 0;
-      }
+      const total = await applyRevisions(plans, reason, note, { replaceInWritings }); // all documents as one change
       modal.classList.add('hidden');
       showToast(tr('revise.done', total), 'success');
-      // the app's copy no longer has the name; the file it came from, and earlier backups, still do
-      if (reason === 'pseudonym') await showNotice(tr('dtext.pseudoAfter'));
+      // the app's copy no longer has the name; earlier backups (and, after an edit here, the source file) still do
+      if (reason === 'pseudonym') await showNotice(tr(source.file ? 'dtext.pseudoAfterFile' : 'dtext.pseudoAfter'));
     } catch (e) {
       console.error(e);
       await showNotice(tr('revise.failed', { error: e?.message || String(e) }));
@@ -241,16 +261,17 @@ function blocksAfterEdit(doc, text) {
     let pos = 0;
     return lines.map((l, i) => { const b = { s: pos, e: pos + l.length, label: doc.blocks[i].label }; pos += l.length + 1; return b; });
   }
-  const blocks = [];
-  let pos = 0;
-  for (const l of lines) { if (l.trim()) blocks.push({ s: pos, e: pos + l.length, label: '' }); pos += l.length + 1; }
+  const { blocks } = textToDoc(text); // the text itself was read with textToDoc too (planEdits)
   if (!blocks.length) throw new Error(tr('imp.noText'));
   return blocks;
 }
 // The plans for an edit: [{ doc, text }] → plans of the documents whose text changes (an error names the document)
 function planEdits(edits) {
   const plans = [];
-  for (const { doc, text } of edits) {
+  for (const edit of edits) {
+    const { doc } = edit;
+    // a text document is read the same way as at import (no empty lines, no trailing spaces), so text and blocks agree
+    const text = doc.kind === 'csv' ? edit.text : textToDoc(edit.text).text;
     if (text === doc.text) continue;
     try { plans.push(planRevision(doc, text, blocksAfterEdit(doc, text))); }
     catch (e) { throw new Error(`${doc.name}: ${e.message}`); }
@@ -331,8 +352,13 @@ async function downloadDocText(kind) {
   } else if (kind === 'csv') {
     // one row per answer: who, which question, the text (the columns not chosen at import were never kept)
     const rows = doc.blocks.map(b => {
-      const label = b.label || '', cut = label.lastIndexOf(' · ');
-      return [cut >= 0 ? label.slice(0, cut) : label, cut >= 0 ? label.slice(cut + 3) : '', doc.text.slice(b.s, b.e)];
+      // the block label is "participant · question": the participant comes from the speaker tag (a label or a question
+      // may itself contain " · "), the question is what follows it
+      const label = b.label || '';
+      const who = participantLabels(participantsForRange(doc.id, b.s, b.e));
+      const cut = label.indexOf(' · ');
+      const question = who && label.startsWith(`${who} · `) ? label.slice(who.length + 3) : cut >= 0 ? label.slice(cut + 3) : '';
+      return [who || label.split(' · ')[0], question, doc.text.slice(b.s, b.e)];
     });
     downloadBlob(new Blob([rowsToCsv([tr('dtext.csvId'), tr('dtext.csvQuestion'), tr('dtext.csvText')], rows)], { type: 'text/csv;charset=utf-8' }), `${stem}.csv`);
   } else {

@@ -22,7 +22,7 @@ Every flag is an exception allowed on purpose (`ALLOWED` in the script; `--rules
 | `coding.js clearParticipantInSelection` | `no-log` | speaker bookkeeping (like tagging on import), not an interpretive change |
 | `coding.js renderSegmentPanel bindPendingCommit(memo)` | `mutate-first` `no-log` | a text field: the typed text is set in memory first, so a re-render right after shows it; memos are the researcher's own writing, not logged |
 | `coding.js setupCodingEvents bindPendingCommit(docNote)` | `mutate-first` | a text field: the typed text is set in memory first, so a re-render right after shows it |
-| `revise.js applyRevision` | `mutate-first` | a whole-project write (dbReplaceProject, one transaction); memory is put back if it fails |
+| `revise.js applyRevisions` | `mutate-first` | a whole-project write (dbReplaceProject, one transaction); memory is put back if it fails |
 | `themes.js bindThemeCards bindPendingCommit(nameEl)` | `mutate-first` | a text field: the typed text is set in memory first, so a re-render right after shows it |
 | `themes.js bindThemeCards bindPendingCommit(box)` | `mutate-first` | a text field: the typed text is set in memory first, so a re-render right after shows it |
 | `themes.js moveTheme` | `no-log` | the order of themes on the board is layout |
@@ -72,8 +72,8 @@ Every flag is an exception allowed on purpose (`ALLOWED` in the script; `--rules
 
 | Line | In | Trigger | Writes | Log entries (category · key) | Undo | Calls | Flags |
 |---|---|---|---|---|---|---|---|
-| 56 | `applyRevision` |  | dbReplaceProject | familiarisation · `log.docRevised` | undo.revise |  | `mutate-first` |
-| 325 | `downloadDocText` |  |  | system · `log.textDownloaded` |  |  |  |
+| 59 | `applyRevisions` |  | dbReplaceProject | familiarisation · `log.docRevised` | undo.revise |  | `mutate-first` |
+| 346 | `downloadDocText` |  |  | system · `log.textDownloaded` |  |  |  |
 
 ## app/js/themes.js (10)
 
