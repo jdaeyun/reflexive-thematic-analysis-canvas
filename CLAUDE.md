@@ -25,7 +25,8 @@ app/js/logic.js        pure logic (no DOM / state / IndexedDB / tr): checkInvari
 app/js/core.js         IndexedDB, `state`, saveChange (the one save path), undo, bindPendingCommit / saveSoon, lookups
 app/js/importers.js    files → fixed text + blocks (readPlainText, textToDoc, CSV dialog incl. buildOnly)
 app/js/coding.js       Tab 1: documents, speakers, viewer, coding, extract panel, search, ranges, split, extract filter
-app/js/revise.js       replacing a document with a corrected version (exact diff, coding carried over)
+app/js/revise.js       correcting a document (find & replace, edit, corrected file → one review; exact diff, coding carried
+                       over); downloading its text
 app/js/themes.js       Tab 2 board: pool, theme cards, status / review / definition, leaving extracts out
 app/js/thematic-map.js Tab 2 map
 app/js/audit.js        Tab 3: the analysis record and the journal list
@@ -33,8 +34,8 @@ app/js/journal.js      journal drawer, decision prompts, context, structure snap
 app/js/export.js       Tab 4: narrative editor, table specs, copy / Markdown / CSV / .docx
 app/js/refi-qda.js     REFI-QDA .qdpx export / import
 app/js/app.js          start-up (→ window.taReady), tabs, setup, backup / restore / reset, dialogs, other-tab warning
-samples/               fictional files in every format; tutorial/ (practice data for the tutorial); revision/ (.docx pairs)
-site/                  website: {ja,en}/index.html, tutorial.html, guide.html, rtarg.html (101.html: redirect); assets/
+samples/               fictional files in every format; tutorial/ (practice data for the guide's #start); revision/ (.docx pairs)
+site/                  website: {ja,en}/index.html, guide.html, rtarg.html (tutorial.html, 101.html: redirects); assets/
 tests/                 unit + scenario (logic.js in Node), inventory (save rules), typecheck, app.test.cjs (Playwright,
                        file://); fixtures/ (backups made by earlier releases: never edit by hand)
 types/                 globals.d.ts for the type check (vendor globals, Op / EntryInput); tsconfig.json at the root
@@ -99,8 +100,9 @@ Stance (reflexive TA)
 - Japanese: コーディング (not コード化), フェーズ, ステータス.
 
 Website and releases
-- A visible or behavioural change updates BOTH languages of the tutorial and the guide (and rtarg.html if reporting is affected);
+- A visible or behavioural change updates BOTH languages of the guide (and rtarg.html if reporting is affected);
   UI labels quoted on the site match the messages exactly. The site never presents the app as a way to learn reflexive TA:
-  the tutorial (チュートリアル; never "101" / 入門) is practice with the app, and pages point to Braun & Clarke for the method.
-  Nav on every page: Home / Tutorial (チュートリアル) / Guide / RTARG. README is about the software; the site explains.
+  the guide starts with a short round through the app with practice data (#start; never "101" / 入門 / a tutorial of the
+  method), and pages point to Braun & Clarke for the method. Nav on every page: Home / Guide (使い方ガイド) / RTARG.
+  README is about the software; the site explains.
 - Edit only `app/version.js` to release; the workflow syncs CITATION.cff, README and the site and publishes (§12.6).

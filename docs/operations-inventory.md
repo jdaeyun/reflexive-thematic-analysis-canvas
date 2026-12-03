@@ -5,7 +5,7 @@ re-run it after a change (`-- --check` reports whether this file is out of date)
 Every change is stored through `saveChange(ops, entries)` (records and log entries in one transaction), except the
 exceptions listed below.
 
-**53 units** that write, log or record an Undo step; 16 of them record an Undo step (themselves or through a function they call).
+**54 units** that write, log or record an Undo step; 16 of them record an Undo step (themselves or through a function they call).
 
 | Flag | Units | Meaning |
 |---|---|---|
@@ -68,11 +68,12 @@ Every flag is an exception allowed on purpose (`ALLOWED` in the script; `--rules
 | 804 | `resizeSegment` |  | saveChange(segments) | coding · `log.extractResized` | undo.resizeExtract |  |  |
 | 1029 | `splitCode` |  | saveChange(codes, segments) | codebook · `keep ? 'log.codeSplitCopy' : 'log.codeSplit'` | undo.split | makeCode |  |
 
-## app/js/revise.js (1)
+## app/js/revise.js (2)
 
 | Line | In | Trigger | Writes | Log entries (category · key) | Undo | Calls | Flags |
 |---|---|---|---|---|---|---|---|
-| 55 | `applyRevision` |  | dbReplaceProject | familiarisation · `log.docRevised` | undo.revise |  | `mutate-first` |
+| 56 | `applyRevision` |  | dbReplaceProject | familiarisation · `log.docRevised` | undo.revise |  | `mutate-first` |
+| 325 | `downloadDocText` |  |  | system · `log.textDownloaded` |  |  |  |
 
 ## app/js/themes.js (10)
 

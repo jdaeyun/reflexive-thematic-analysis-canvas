@@ -1,14 +1,14 @@
 # 🏷️ Reflexive Thematic Analysis Canvas
 
-**Version 0.11.1 (beta)**
+**Version 0.12.0 (beta)**
 
 A browser-only workspace for **reflexive thematic analysis** (Braun & Clarke) of qualitative text data: coding, theme
 development, an analysis record with a reflexive journal, and a write-up exported to Word, Markdown or CSV. No server,
 no account, no AI.
 
 🌐 **Website (English / 日本語):** https://jdaeyun.github.io/reflexive-thematic-analysis-canvas/ — what the app is for,
-its design principles and what it does not do, a tutorial with practice data, the guide to every feature, and the RTARG
-mapping. You can open the app there without downloading anything.
+its design principles and what it does not do, the guide (a short round with practice data, then every feature), and the
+RTARG mapping. You can open the app there without downloading anything.
 
 > The app supports reflexive TA only, and it does not teach the method: it assumes you have studied it (see
 > [What to read first](https://jdaeyun.github.io/reflexive-thematic-analysis-canvas/en/index.html#read)).
@@ -22,8 +22,9 @@ mapping. You can open the app there without downloading anything.
 * **Four tabs:** Familiarise & Code · Themes (board and thematic map) · Record & Journal · Writing up.
 * **Coding:** overlapping codes, in-vivo codes, key extracts (★), memos, search across documents, adjustable extract
   ranges, merging and splitting codes, speaker tags kept as a separate layer, participant attributes.
-* **Corrected transcripts:** replace a coded document with a corrected version; the texts are aligned exactly and coding
-  and speaker tags are carried over.
+* **Corrected transcripts:** correct a coded document in the app (find and replace across documents, or edit the text)
+  or with a corrected file; the texts are aligned exactly and coding and speaker tags are carried over. The corrected
+  text can be downloaded (.txt / .docx, or .csv for survey answers) to replace the source file.
 * **Analysis record:** every interpretive change is logged with time and researcher, next to a reflexive journal; Undo
   (Ctrl/⌘+Z) reverts one change and keeps later work.
 * **Write-up:** analytic narrative per theme, supporting tables, the thematic map as a figure; rich copy, Markdown,
@@ -51,7 +52,8 @@ Audio, video, images and PDF are not read, and the app does not transcribe.
   texts) regularly; **Restore backup** opens it again, also backups made by earlier versions.
 * *Backup without document texts* (gear menu) writes the analysis and the texts as two files, so the texts can stay on
   approved storage: see [Sensitive data](https://jdaeyun.github.io/reflexive-thematic-analysis-canvas/en/guide.html#sensitive).
-* The app does not pseudonymise data. A missed name can be corrected later with a corrected version of the document.
+* The app does not pseudonymise data. A missed name can be corrected later (Find and replace, reason *a missed
+  pseudonym*): it is removed from the project, including the analysis record.
 
 ## Running it
 
@@ -62,7 +64,7 @@ Audio, video, images and PDF are not read, and the app does not transcribe.
 * **From the repository:** clone it and double-click `ta_canvas.html`, or `npm install` then `npm run serve` and open
   http://localhost:8080/ta_canvas.html.
 * Practice and sample data: [`samples/`](samples/) (fictional). [`samples/tutorial/`](samples/tutorial/) holds the
-  dataset for the [tutorial](https://jdaeyun.github.io/reflexive-thematic-analysis-canvas/en/tutorial.html).
+  dataset for [Try it with practice data](https://jdaeyun.github.io/reflexive-thematic-analysis-canvas/en/guide.html#start).
 
 ## REFI-QDA (.qdpx)
 

@@ -1288,3 +1288,96 @@ test('dragging a map box ends on release even though the map is redrawn during t
   assert.ok(Number.isFinite(r.stored), 'the new position is stored');
   await close();
 });
+
+// ---- Correcting a document in the app ----
+
+test('find and replace across every document: one review, coding carried over, each correction recorded', async () => {
+  const { page, close } = await openApp();
+  const r = await page.evaluate(async () => {
+    const mk = async (name, raw) => { const { text, blocks } = textToDoc(raw); return addDocument({ name, kind: 'txt', encoding: 'UTF-8', text, blocks }); };
+    const d1 = await mk('a.txt', 'P1: Tanaka told me to wait.\nP1: Later Tanaka called back.');
+    const d2 = await mk('b.txt', 'P2: I never met Tanaka.');
+    const c = await makeCode('Waiting');
+    await applyCodeToRange(c.id, { docId: d1.id, s: d1.text.indexOf('told'), e: d1.text.indexOf('wait.') + 5 });
+    openTextEdit('replace');
+    const set = (id, v) => { const el = document.getElementById(id); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
+    set('textEditFind', 'Tanaka'); set('textEditWith', '[nurse]');
+    const all = document.querySelector('input[name="textEditScope"][value="all"]'); all.checked = true; all.dispatchEvent(new Event('change', { bubbles: true }));
+    const count = document.getElementById('textEditCount').textContent;
+    document.getElementById('textEditNext').click();
+    await new Promise(res => setTimeout(res, 50));
+    const t = document.querySelector('input[name="reviseReason"][value="transcription"]'); t.checked = true; t.dispatchEvent(new Event('change', { bubbles: true }));
+    document.getElementById('reviseOk').click();
+    await new Promise(res => setTimeout(res, 300));
+    return {
+      count, texts: state.docs.map(d => d.text), seg: state.segments[0].text,
+      logs: state.logs.filter(l => l.ak === 'log.docRevised').length, undo: state.undoStack.length
+    };
+  });
+  assert.match(r.count, /3/);
+  assert.ok(r.texts.every(t => !t.includes('Tanaka') && t.includes('[nurse]')));
+  assert.equal(r.seg, 'told me to wait.');
+  assert.equal(r.logs, 2);
+  assert.ok(r.undo >= 2, 'a transcription correction can be undone');
+  await close();
+});
+
+test('editing a CSV document keeps one answer per line; a missed pseudonym leaves a reminder about the source file', async () => {
+  const { page, close } = await openApp();
+  const r = await page.evaluate(async () => {
+    const p = openCsvImportDialog('s.csv', 'id,answer\nP1,Nights with Sato are calm enough\nP2,I prefer working the late shift\n', 'UTF-8');
+    await new Promise(res => setTimeout(res, 50));
+    document.getElementById('csvImportOk').click();
+    await p;
+    const doc = state.docs[0];
+    let error = '';
+    try { planEdits([{ doc, text: doc.text + '\nan extra line' }]); } catch (e) { error = e.message; }
+    openTextEdit('edit');
+    const area = document.getElementById('textEditArea');
+    area.value = area.value.replace('Sato', '[colleague]');
+    document.getElementById('textEditNext').click();
+    await new Promise(res => setTimeout(res, 50));
+    const ps = document.querySelector('input[name="reviseReason"][value="pseudonym"]'); ps.checked = true; ps.dispatchEvent(new Event('change', { bubbles: true }));
+    document.getElementById('reviseOk').click();
+    await new Promise(res => setTimeout(res, 400));
+    return { error, text: state.docs[0].text, labels: state.docs[0].blocks.map(b => b.label), asked: window.__asked.slice(-1)[0] || '' };
+  });
+  assert.match(r.error, /2/);
+  assert.equal(r.text, 'Nights with [colleague] are calm enough\nI prefer working the late shift');
+  assert.equal(r.labels.length, 2);
+  assert.ok(r.labels[0].startsWith('P1'));
+  assert.match(r.asked, /source file|元のファイル/);
+  await close();
+});
+
+test('the text of a document can be downloaded, and the download is recorded', async () => {
+  const { page, close } = await openApp();
+  await seed(page);
+  const r = await page.evaluate(async () => {
+    let blob = null, name = ''; const o = downloadBlob; downloadBlob = (b, n) => { blob = b; name = n; };
+    await downloadDocText('txt');
+    downloadBlob = o;
+    return { name, text: await blob.text(), logged: state.logs.some(l => l.ak === 'log.textDownloaded') };
+  });
+  assert.match(r.name, /^d_\d{4}-\d{2}-\d{2}\.txt$/);
+  assert.ok(r.text.startsWith('P1: I felt alone at first.'));
+  assert.ok(r.logged);
+  await close();
+});
+
+test('a CSV date / time column is not ticked as text or attribute', async () => {
+  const { page, close } = await openApp();
+  const r = await page.evaluate(async () => {
+    const p = openCsvImportDialog('f.csv', 'Timestamp,ID,What was it like?\n2025/08/12 10:23:45,P1,It was a long and quiet night for me\n2025/08/12 11:02:10,P2,Busy from the start, no time to rest\n', 'UTF-8');
+    await new Promise(res => setTimeout(res, 50));
+    const ticked = cls => [...document.querySelectorAll(`#csvColumnRows .${cls}:checked`)].map(x => Number(x.value));
+    const out = { text: ticked('csv-text'), attr: ticked('csv-attr'), info: document.getElementById('csvModalInfo').textContent };
+    document.getElementById('csvImportCancel').click();
+    await p;
+    return out;
+  });
+  assert.deepEqual(r.text, [2]);
+  assert.deepEqual(r.attr, []);
+  assert.match(r.info, /Timestamp/);
+  await close();
+});

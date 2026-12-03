@@ -16,7 +16,6 @@
     <a class="brand" href="index.html"><span class="logo">🏷️</span><span class="name">Reflexive Thematic Analysis Canvas</span></a>
     <nav class="nav" aria-label="Site">
       <a href="index.html">Home</a>
-      <a href="tutorial.html">Tutorial</a>
       <a href="guide.html" aria-current="page">Guide</a>
       <a href="rtarg.html">RTARG</a>
       <a class="gh" href="https://github.com/jdaeyun/reflexive-thematic-analysis-canvas">GitHub</a>
@@ -31,6 +30,7 @@
   <nav class="toc" aria-label="Contents">
     <div class="toc-title">Contents</div>
     <ol>
+      <li><a href="#start">Try it with practice data</a></li>
       <li><a href="#screen">The screen</a></li>
       <li><a href="#files">Supported files</a></li>
       <li><a href="#tab1">Tab 1 Familiarise &amp; Code</a></li>
@@ -49,7 +49,50 @@
 
   <article class="article">
     <h1>Guide</h1>
-    <p class="muted">Every feature, in the order you meet it on screen. If you are new, the <a href="tutorial.html">Tutorial</a> walks you through the whole process first.</p>
+    <p class="muted">How to use every part of the app, in the order you meet it on screen. It assumes you know reflexive thematic analysis: for the method itself, see <a href="index.html#read">what to read first</a>.</p>
+
+    <h2 id="start">Try it with practice data</h2>
+    <div class="meta"><span>⏱ About 15 minutes</span><span>📁 Fictional practice data</span><span>🖥 In a desktop browser</span></div>
+    <p>A quick round through the four tabs with a small fictional dataset: three interviews and a short survey about working night shifts. Each step is described in full in the sections below. The codes and themes you make here are only for trying the app, not a model analysis.</p>
+    <ul>
+      <li>The practice data: <a href="../practice-data-en.zip">practice-data-en.zip</a> — <code>interview_P01.txt</code>, <code>interview_P02.txt</code>, <code>interview_P03.txt</code> (three people who work nights in a hospital or a care home) and <code>survey.csv</code> (ten people: age group, role, shift pattern and two free-text questions). Every person, workplace and answer is invented; the offline .zip has the same files under <code>samples/tutorial/en/</code>.</li>
+      <li>The app: <a href="../ta_canvas.html">Open the app</a>, or unzip the offline version from the <a href="https://github.com/jdaeyun/reflexive-thematic-analysis-canvas/releases">releases page</a> and double-click <code>ta_canvas.html</code>. The two keep separate data: a project made in one does not appear in the other (move it with Backup and Restore).</li>
+    </ul>
+    <div class="box try">
+      <div class="box-title">✋ 1. Set up and import</div>
+      <ol>
+        <li>In <span class="ui">Project setup</span> (it opens the first time), enter a <span class="ui">Project name</span> and a <span class="ui">Research question</span>, for example “How do people who work night shifts in hospitals and care homes experience working at night?”, and <span class="ui">Save</span>. Type your initials in <span class="ui">Researcher</span> at the top.</li>
+        <li>Click <span class="ui">Import</span> and choose the three interviews (or drop them on the window). Then import <code>survey.csv</code>: in the column dialog, <span class="ui">Participant ID</span> is “ID”, <span class="ui">Code this text</span> the two free-text questions, <span class="ui">Attribute</span> the rest.</li>
+        <li>Open <code>interview_P01.txt</code> and click <span class="ui">Detect speakers</span>; do the same for P02 and P03. Hover over P01 in <span class="ui">Participants</span>, click the pencil and add attributes, one per line: <code>Age group: 40s</code>, <code>Role: Nurse</code>, <code>Shift pattern: Two-shift</code> (P02: 30s, Care worker, Lone night; P03: 20s, Nurse, Two-shift).</li>
+      </ol>
+    </div>
+    <div class="box try">
+      <div class="box-title">✋ 2. Code (tab 1)</div>
+      <ol>
+        <li>In P01, select “At night I'm the last line of defence”, type “The first call is ours” and press <kbd>Enter</kbd>: a new code. Select the same words and click <span class="ui">In-vivo code</span>.</li>
+        <li>In P02, select “If two call bells go off at once, you have to decide which one to go to first.” and click “The first call is ours” in the code list.</li>
+        <li>Click a highlighted passage to open the extract: mark it as a <span class="ui">Key extract</span> (★) and write a memo. Search for “own” with <kbd>Ctrl</kbd>+<kbd>F</kbd>. Open a code's editor with ⋮ to rename, merge or split it.</li>
+        <li>Press <kbd>Ctrl</kbd>+<kbd>J</kbd> (<kbd>⌘</kbd>+<kbd>J</kbd>) to write a journal entry, and click <span class="ui">Notes</span> above the document for familiarisation notes.</li>
+      </ol>
+    </div>
+    <div class="box try">
+      <div class="box-title">✋ 3. Themes (tab 2)</div>
+      <ol>
+        <li>Open <span class="ui">2. Themes</span>, type “Responsibility at night” in <span class="ui">New candidate theme…</span> and click <span class="ui">Theme</span>. Drag codes from the pool onto the card (or use <span class="ui">+ Add a code…</span>).</li>
+        <li>Click <span class="ui">Show extracts</span> on the card and write a review note. Set <span class="ui">Extracts from everyone</span> to “Role: Care worker” to read one group's extracts, then back.</li>
+        <li>Add a <span class="ui">+ Subtheme</span>, write a definition under <span class="ui">Define &amp; name</span>, and change the status.</li>
+        <li>Switch to <span class="ui">Map</span>: drag the themes, click <span class="ui">Link themes</span> and then two themes, and click the line to name it.</li>
+      </ol>
+    </div>
+    <div class="box try">
+      <div class="box-title">✋ 4. Write up, look back, back up</div>
+      <ol>
+        <li>Open <span class="ui">4. Writing up</span>: write the <span class="ui">Overview of the analysis</span> and a theme's narrative, and <span class="ui">Insert</span> an extract from <span class="ui">Extracts to draw on</span>. <span class="ui">Write-up &amp; tables (.docx)</span> gives one Word file.</li>
+        <li>Open <span class="ui">3. Record &amp; Journal</span>: your decisions and journal entries are listed in time order; <span class="ui">Structure then</span> shows the themes at that moment.</li>
+        <li>Click <span class="ui">Backup</span> at the top. When you are done practising, <span class="ui">New / Reset</span> under the gear menu gives an empty project.</li>
+      </ol>
+    </div>
+
 
     <h2 id="screen">The screen</h2>
     <p>The top bar holds the four tabs and the controls you can use from anywhere.</p>
@@ -66,17 +109,25 @@
     </table></div>
     <p>Drag the edge of the left column to change its width (double-click to reset). The width is shared by every tab.</p>
 
+    <figure class="medium">
+      <img src="../assets/img/en/setup.webp" width="680" height="520" loading="lazy" alt="The Project setup dialog: project name, research question, an explanation of the approach, and an optional section for positioning and data preparation.">
+      <figcaption>Project setup. <span class="ui">Positioning and data preparation</span> (theoretical assumptions, inductive ↔ deductive, semantic ↔ latent, data preparation) is optional but helps when you write your methods section. You can change it at any time; changes are logged.</figcaption>
+    </figure>
     <h2 id="files">Supported files</h2>
     <div class="table-wrap"><table>
       <tr><th>Format</th><th>Notes</th></tr>
       <tr><td><code>.txt</code></td><td>UTF-8, UTF-16 (with BOM) and Shift_JIS are detected automatically. Each line becomes a block; empty lines are dropped.</td></tr>
-      <tr><td><code>.csv</code></td><td>On import, choose the participant ID column, the text column(s) to code and the attribute columns. Each row becomes a participant.</td></tr>
+      <tr><td><code>.csv</code></td><td>On import, choose the participant ID column, the text column(s) to code and the attribute columns. Each row becomes a participant. Date and time columns (such as a form's timestamp) are not ticked by default: they are not text to code, and as an attribute they would be different for every person and could lead back to who answered. Tick one as an attribute if you need it.</td></tr>
       <tr><td><code>.docx</code></td><td>The body text is extracted; each paragraph becomes a block.</td></tr>
       <tr><td><code>.doc</code></td><td>Word 97–2003. Password-protected files and Word 95 or older are not supported. Only the main text is read (no footnotes, headers or text boxes). If a file does not come out right, save it as <code>.docx</code> in Word and import that instead.</td></tr>
       <tr><td><code>.qdpx</code></td><td>A REFI-QDA project from other QDA software (<a href="#refi">see below</a>).</td></tr>
     </table></div>
-    <p>Imported text is fixed and cannot be edited afterwards, because codes point at character positions in it. Finish correcting and anonymising transcripts before you import them.</p>
+    <p>Codes point at character positions in the imported text, so the text is changed only through <a href="#correct">Correct the text</a>, which carries the coding over and records why. Pseudonymise transcripts before you import them all the same.</p>
 
+    <figure>
+      <img src="../assets/img/en/csv-import.webp" width="840" height="620" loading="lazy" alt="The CSV import dialog: for each column, choose whether it is the participant ID, text to code, or an attribute.">
+      <figcaption>Importing a CSV. Each row becomes a participant, and each chosen text cell becomes one answer you can code.</figcaption>
+    </figure>
     <h2 id="tab1">Tab 1 Familiarise &amp; Code</h2>
     <h3>Documents and participants</h3>
     <ul>
@@ -85,7 +136,14 @@
       <li><strong>Tag by hand</strong>: select text and click <span class="ui">Tag</span> in the participant list, or drag a participant onto a line. Each character has exactly one speaker.</li>
       <li><strong>Edit a participant</strong>: hover and click the pencil to change the label, mark them as interviewer, and add attributes (one <code>key: value</code> per line). Attributes feed Table 1 and the extract filter.</li>
       <li><strong>Notes</strong>: familiarisation notes for each document.</li>
-      <li><strong>Replace with a corrected version</strong> (the file icon next to the bin): when a transcript needs correcting after you have coded it (a missed pseudonym, a transcription error), correct the original file, then choose it here. The app compares the old and new texts and carries coded extracts and speaker tags over; nothing is guessed. Before anything changes, it lists the extracts whose wording changes and those whose text was deleted (these are removed), and asks why the text is corrected. For <em>a missed pseudonym</em>, the old wording is also removed from the quotes in the analysis record (and, if you choose, from your own memos, definitions, narratives and journal), it is never written to the record, and the change cannot be undone; other documents that contain the same wording are named. For <em>a transcription error</em> or <em>other</em>, the record keeps what changed and the change can be undone. A .csv document is corrected with a corrected .csv and the same column choices. Try it with <code>samples/revision/</code>.</li>
+      <li id="correct"><strong>Correct the text</strong> (the pencil next to the bin): when a transcript needs correcting after you have coded it (a missed pseudonym, a transcription error). Three ways in:
+        <ul>
+          <li><span class="ui">Find and replace…</span>: exact text, in <span class="ui">This document</span> or <span class="ui">Every document</span> (a name missed in several transcripts is replaced in one go).</li>
+          <li><span class="ui">Edit the text…</span>: the whole text in a box. A .csv document keeps one answer per line: lines can change, not be added, removed or emptied.</li>
+          <li><span class="ui">Replace with a corrected file…</span>: correct the original file elsewhere (e.g. in Word), then choose it. A .csv document is corrected with a corrected .csv and the same column choices. Try it with <code>samples/revision/</code>.</li>
+        </ul>
+        Each way ends in the same review. The app compares the old and new texts and carries coded extracts and speaker tags over; nothing is guessed. Before anything changes, it lists the extracts whose wording changes and those whose text was deleted (these are removed), and asks why the text is corrected. For <em>a missed pseudonym</em>, the old wording is also removed from the quotes in the analysis record (and, if you choose, from your own memos, definitions, narratives, names of codes and themes, participant labels and journal), it is never written to the record, and the change cannot be undone; other documents that contain the same wording are named. For <em>a transcription error</em> or <em>other</em>, the record keeps what changed and the change can be undone.</li>
+      <li><strong>Download the text</strong> (in the same menu): the document's current text as <code>.txt</code> or <code>.docx</code> (a .csv document: one row per answer, with participant and question; columns not chosen at import were never kept). Use it to replace your source file after a correction. Downloads are noted in the analysis record.</li>
     </ul>
 
     <h3>Coding</h3>
@@ -103,9 +161,21 @@
       <tr><td>List a code's extracts</td><td>With no text selected, click the code in the list.</td></tr>
     </table></div>
 
+    <figure>
+      <img src="../assets/img/en/selection.webp" width="1160" height="520" loading="lazy" alt="A passage selected in the text. On the right, the Selected text panel with the In-vivo code button, and the list of codes.">
+      <figcaption>When you select text, <span class="ui">Selected text</span> appears on the right. Start typing to name a new code.</figcaption>
+    </figure>
+    <figure>
+      <img src="../assets/img/en/coding.webp" width="1440" height="860" loading="lazy" alt="The full coding screen: codes listed in the margin of the text, and the opened extract on the right with key mark, codes and memo.">
+      <figcaption>Documents and participants on the left, the text in the centre (speakers on its left, codes on its right), the extract and the codes on the right.</figcaption>
+    </figure>
     <h3>Full-text search</h3>
     <p>The search box at the top left (<kbd>Ctrl</kbd>+<kbd>F</kbd>) searches the text of every document. Upper and lower case (and full- and half-width characters) match each other. Matches are listed by document with their context; click one to jump to it. <kbd>Enter</kbd> goes to the next match, <kbd>Shift</kbd>+<kbd>Enter</kbd> to the previous one, <kbd>Esc</kbd> clears the search. While the extract filter (below) is on, only that group's text is searched.</p>
 
+    <figure>
+      <img src="../assets/img/en/search.webp" width="1120" height="600" loading="lazy" alt="Full-text search: matches listed by document on the left; in the text, matches are highlighted in yellow and the current one in orange.">
+      <figcaption>Full-text search ignores upper/lower case (and full-/half-width characters). Press <kbd>Esc</kbd> to go back to the document list.</figcaption>
+    </figure>
     <h3>Edit, merge, split or delete a code</h3>
     <p>Open the editor with ⋮ next to the code.</p>
     <ul>
@@ -116,6 +186,10 @@
       <li><strong>Why?</strong> (optional): kept in the analysis record as the reason for a rename, merge, split or delete.</li>
     </ul>
 
+    <figure class="medium">
+      <img src="../assets/img/en/split.webp" width="720" height="740" loading="lazy" alt="The Split code dialog: tick extracts, name the new code, and optionally give a reason.">
+      <figcaption>Splitting “Moments of not being alone”: the morning handover gets a code of its own.</figcaption>
+    </figure>
     <h3>Counts</h3>
     <p>The number of extracts and participants per code is hidden by default. <span class="ui">Show counts</span> toggles it (shared by tabs 1 and 2).</p>
 
@@ -132,8 +206,16 @@
       <li><strong>Show extracts</strong>: every extract of the theme and its subthemes, key extracts first. Click one to go back to the text.</li>
       <li>Filter by status, and reorder themes with ↑ ↓.</li>
     </ul>
+    <figure>
+      <img src="../assets/img/en/themes.webp" width="1440" height="860" loading="lazy" alt="The theme board: codes inside theme cards, with phase 4 review questions, a phase 5 definition and a list of extracts.">
+      <figcaption>The theme board, shown here after reviewing and defining. At first, a name and some codes are all a theme needs.</figcaption>
+    </figure>
     <h3>Extract filter</h3>
     <p><span class="ui">Extracts from everyone</span>, above the code list in tab 1 and the code pool in tab 2, narrows extracts to one attribute value (e.g. Role: Care worker) or one participant, in the code list, theme cards and full-text search. It is for reading across groups: counts, the theme structure and exports are not affected. Attributes help you read accounts in their context; the filter is not a way to show or test differences between groups, and themes are not explained by variables such as age or role.</p>
+    <figure>
+      <img src="../assets/img/en/filter.webp" width="900" height="620" loading="lazy" alt="The extract filter set to Role: Care worker: the code pool and the theme card now show only care workers' extracts.">
+      <figcaption>The extract filter: read extracts by attribute (age group, role …) or one participant at a time.</figcaption>
+    </figure>
     <h3>Gentle hints</h3>
     <p>Theme names (in the phase 5 section), subthemes (when a theme has them) and the number of themes (above the board, once reviewing has begun) come with questions rather than numerical rules of thumb. A theme marked defined without a definition gets a small hint on its card. Hints never block anything.</p>
     <h3>Map</h3>
@@ -143,9 +225,17 @@
       <li><span class="ui">Map (.svg)</span> saves the map; the Word write-up includes it as Figure 1. Themes set aside are not shown.</li>
     </ul>
 
+    <figure class="medium">
+      <img src="../assets/img/en/map.webp" width="900" height="800" loading="lazy" alt="The thematic map: themes and a subtheme in boxes, joined by named lines.">
+      <figcaption>The thematic map. Save it with <span class="ui">Map (.svg)</span>; the Word write-up includes it as Figure 1.</figcaption>
+    </figure>
     <h2 id="tab3">Tab 3 Record &amp; Journal</h2>
     <h3>Analysis record (automatic)</h3>
     <p>Imports; codes created, renamed, merged, split and deleted; themes created and changed, with their status; review notes and definitions; speaker tags; project setup changes; key extracts marked or unmarked (★); and single coding actions — each with a time stamp and the researcher's name. By default the list shows interpretive decisions only, without single coding actions. <span class="ui">Add a note</span> attaches a later note to any entry.</p>
+    <figure>
+      <img src="../assets/img/en/audit.webp" width="1440" height="860" loading="lazy" alt="The analysis record: journal entries and records of theme and code changes in time order. The journal input is on the left.">
+      <figcaption>Analysis record and reflexive journal. Interpretive decisions and journal entries become Appendix A in the write-up.</figcaption>
+    </figure>
     <h3>Reflexive journal</h3>
     <ul>
       <li>Open it from any tab with <kbd>Ctrl</kbd>+<kbd>J</kbd> (<kbd>⌘</kbd>+<kbd>J</kbd>). On wide screens it sits beside your work; on narrow screens it overlays it. In tab 1, when the screen is not wide enough, it covers the codes column on the right so the text does not get squeezed. Closing it never loses a draft.</li>
@@ -154,9 +244,17 @@
       <li>Each entry saves the theme structure at that moment. <span class="ui">Structure then</span> shows it, together with what has changed since.</li>
     </ul>
 
+    <figure class="medium">
+      <img src="../assets/img/en/journal.webp" width="740" height="760" loading="lazy" alt="The reflexive journal drawer. The open document and extract are attached automatically; choose a type of note and write. Recent entries are listed below.">
+      <figcaption>The reflexive journal opens from any tab and attaches what you were reading. Writing is always optional: it never blocks your work.</figcaption>
+    </figure>
     <h2 id="tab4">Tab 4 Writing up</h2>
     <h3>Analytic narrative (phase 6)</h3>
     <p>The tab opens on writing, not on tables: <span class="ui">Overview of the analysis</span>, a narrative for each theme and subtheme, and <span class="ui">General discussion: conclusions across themes</span>. Under each theme, <span class="ui">Extracts to draw on</span> → <span class="ui">Insert</span> puts an extract at the cursor.</p>
+    <figure>
+      <img src="../assets/img/en/writing.webp" width="1440" height="860" loading="lazy" alt="The Writing up tab: the overview, each theme's definition and narrative, and a list of extracts that can be inserted. On the left, the supporting tables and export buttons.">
+      <figcaption>The analytic narrative. The list on the left also shows the analysis summary, the participant table, the themes-and-extracts table and Appendix A (analysis record).</figcaption>
+    </figure>
     <h3>Supporting tables</h3>
     <div class="table-wrap"><table>
       <tr><th>Table</th><th>Contents</th><th>Default</th></tr>
@@ -200,7 +298,7 @@
 
     <h2 id="sensitive">Sensitive data (e.g. in health care)</h2>
     <ul>
-      <li><strong>Pseudonymise before you import.</strong> Imported text is what you code, quote and export. Names, places and other identifying details must be removed or replaced in the transcripts first. If one was missed, correct the original file and use <a href="#tab1">Replace with a corrected version</a> with the reason <em>a missed pseudonym</em>: the coding is carried over and the old wording is removed from the project. Earlier backups and exports still contain it: delete them and make a new backup.</li>
+      <li><strong>Pseudonymise before you import.</strong> Imported text is what you code, quote and export. Names, places and other identifying details must be removed or replaced in the transcripts first. If one was missed, use <a href="#correct">Find and replace…</a> (every document) with the reason <em>a missed pseudonym</em>: the coding is carried over and the old wording is removed from the project. Your source file, earlier backups and exports still contain it: replace the source file with the corrected text (<span class="ui">Download the text (.txt)</span>), delete the old backups and exports, and make a new backup.</li>
       <li><strong>Nothing leaves the computer.</strong> There is no server and no AI; even the online version only loads the app, and your data stays in the browser. Where an institution prefers, unzip the offline version (from the releases page) onto the computer or the internal network and open <code>ta_canvas.html</code> from there.</li>
       <li><strong>Backup without document texts</strong> (gear menu) saves two files. <code>…_analysis.json</code> holds the project without the text of your documents and without quoted extracts; <code>…_texts.json</code> holds only the texts. Keep the texts file where your data must stay (for example the drive your ethics approval names). To restore, open the analysis file with <span class="ui">Restore backup</span> and choose the texts file, or the original .txt, .docx or .doc files: each text is matched by its content.</li>
       <li>What you write yourself stays in the analysis file: memos, definitions, analytic narratives and the journal. They may quote your data, so treat that file with care too.</li>
@@ -242,11 +340,11 @@
     <details class="faq"><summary>Can I work on several projects?</summary><p>One browser holds one project. Switch with Backup and Restore, or use a different browser for each project.</p></details>
     <details class="faq"><summary>The highlights on coded text are too bright.</summary><p>Under the gear menu, set <span class="ui">Coding highlights</span> to <span class="ui">Soft (easier on the eyes)</span> or <span class="ui">Underline only</span>. It changes only how highlights look, not your data or the colours of your codes.</p></details>
     <details class="faq"><summary>My text shows garbled characters.</summary><p>.txt and .csv files are detected as UTF-8, UTF-16 or Shift_JIS. If text is still garbled, re-save the file as UTF-8 and import it again.</p></details>
-    <details class="faq"><summary>How do I correct an imported text?</summary><p>Correct the original file, then use <a href="#tab1">Replace with a corrected version</a> (the file icon above the text). The coding is carried over, and the reason for the correction goes into the analysis record. Text cannot be typed over inside the app, so that every change to the data has a reason on record.</p></details>
+    <details class="faq"><summary>How do I correct an imported text?</summary><p>Use <a href="#correct">Correct the text</a> (the pencil above the text): find and replace, edit the text, or choose a corrected file. The coding is carried over, and the reason for the correction goes into the analysis record: every change to the data has a reason on record. <span class="ui">Download the text</span> gives you the corrected version as a file.</p></details>
     <details class="faq"><summary>Where do I report a bug or suggest a feature?</summary><p>In <a href="https://github.com/jdaeyun/reflexive-thematic-analysis-canvas/issues">GitHub Issues</a>. Feedback from qualitative researchers is especially welcome.</p></details>
 
     <div class="pager">
-      <a href="tutorial.html"><span class="label">← Previous</span><span class="title">Tutorial — Trying the app with practice data</span></a>
+      <a href="index.html"><span class="label">← Home</span><span class="title">About Reflexive Thematic Analysis Canvas</span></a>
       <a href="rtarg.html"><span class="label">Next →</span><span class="title">RTARG mapping</span></a>
     </div>
   </article>
@@ -256,7 +354,7 @@
 <footer class="site-footer">
   <div class="inner">
     <div>Reflexive Thematic Analysis Canvas · MIT License · © 2026 Jeong, Dae Yun</div>
-    <div><a href="index.html">Home</a> · <a href="tutorial.html">Tutorial</a> · <a href="rtarg.html">RTARG</a> · <a href="https://github.com/jdaeyun/reflexive-thematic-analysis-canvas">GitHub</a> · <a href="../ja/guide.html" lang="ja">日本語</a></div>
+    <div><a href="index.html">Home</a> · <a href="rtarg.html">RTARG</a> · <a href="https://github.com/jdaeyun/reflexive-thematic-analysis-canvas">GitHub</a> · <a href="../ja/guide.html" lang="ja">日本語</a></div>
   </div>
 </footer>
 </body>

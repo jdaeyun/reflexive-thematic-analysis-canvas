@@ -74,7 +74,7 @@ function at run time; top-level code only calls files loaded before it.
 | `core.js` | 28 KB | IndexedDB, `state`, lookups and indexes, the record, undo, text-field commits, repair | `initDB`, `saveChange` / `dbCommit` / `logEntry`, `dbPut` (drafts), `dbReplaceProject`, `recordLog`, `pushUndo` / `commitUndo` / `performUndo`, `bindPendingCommit`, `saveSoon`, `flushAllPendingSaves`, `segmentsForTheme` (= `…Of(state, …)`), `coverage`, `participantsForRange`, `repairReferences` |
 | `importers.js` | 16 KB | reading files into fixed text and blocks | `readPlainText`, `importFiles`, `addDocument`, `openCsvImportDialog` (`buildOnly`), `parseDocBinary` |
 | `coding.js` | 61 KB | Tab 1: documents, participants and speaker tags, viewer, selection, code list, extract panel, search, extract ranges, splitting codes, extract filter | `renderViewer`, `applyCodeToRange`, `deleteSegment`, `resizeSegment`, `tagParticipant`, `openCodeEditor`, `openSplitDialog`, `setExtractFilter` |
-| `revise.js` | 13 KB | replacing a document with a corrected version (the diff and mapping are in logic.js) | `planRevision`, `applyRevision`, `startRevision` |
+| `revise.js` | 23 KB | correcting a document's text: find and replace (one or every document), editing it, or a corrected file; one review for all; downloading the text (the diff and mapping are in logic.js) | `planRevision`, `applyRevision`, `startRevision`, `openTextEdit`, `planEdits`, `blocksAfterEdit`, `openRevisionDialog(plans)`, `downloadDocText` |
 | `themes.js` | 27 KB | Tab 2 board: pool, theme cards, status / review / definition, leaving extracts out | `renderThemesView`, `renderThemeBoard`, `createTheme`, `addCodeToTheme`, `setAsideExtract`, `putBackExtract`, `deleteTheme`, `moveTheme` |
 | `thematic-map.js` | 15 KB | Tab 2 map: positions, named links, SVG / PNG | `renderThemeMap`, `buildMapSvg`, `openLinkEditor` |
 | `audit.js` | 9 KB | Tab 3: the record and the journal list | `renderAuditView`, `logAction`, `logDetail`, `addJournalEntry` |
@@ -278,7 +278,8 @@ Renamed from Thematic Analysis Canvas in the v0.1 beta: Restore still accepts ba
 
 - `docs`: `{ id, name, kind, encoding, text, blocks: [{ s, e, label }], defaultParticipantId, note }`.
   `text` is fixed at import: everything else points at character offsets in it. The only way it changes is
-  `applyRevision()` (revise.js, "Replace with a corrected version"): it aligns old and new text (exact diff, lines then
+  `applyRevision()` (revise.js, "Correct the text": find and replace, edit, or a corrected file, all through the same
+  plan and review): it aligns old and new text (exact diff, lines then
   characters, `mergeNearbyChanges`), moves extracts and speaker tags with `offsetMapper()`, removes extracts whose text
   was deleted, records the reason (`log.docRevised`), and writes everything with `dbReplaceProject()`. Reason
   "pseudonym": the old wording is scrubbed from `QUOTING_LOGS` / journal context (and the researcher's own texts if
@@ -457,13 +458,16 @@ Re-run `npm run css` after using a Tailwind class that appears nowhere else. `np
 
 `.github/workflows/pages.yml` publishes site/ together with the app (ta_canvas.html, app/, samples/) and one practice-data
 zip per language on every push to main; pages link to the app as `../ta_canvas.html`. When a change is visible in the
-UI or changes how something works, update BOTH languages of the tutorial and the guide, and re-run
+UI or changes how something works, update BOTH languages of the guide, and re-run
 `node tools/site-screenshots.cjs` if screenshots are affected. UI labels quoted on the site must match `I18N` exactly
 (`<span class="ui">`). The site never presents the app as a way to learn reflexive TA or as suited to someone who has not
-studied it: the tutorial (チュートリアル, `tutorial.html`) is practice with the app ("not an introduction to the method"), and
-pages point to Braun & Clarke's papers and book (`index.html#read`) for the method. Do not call it "101" or 入門: both read
-as an introduction to the method (until v0.10 it was "101" / 入門 at `101.html`, which now only redirects to tutorial.html).
-Every page has the same nav and footer: Home / Tutorial (チュートリアル) / Guide / RTARG. The app's gear menu links to `{ja,en}/guide.html` (TA_SITE_URL in app.js).
+studied it: the guide is about the app ("not an introduction to the method"), and pages point to Braun & Clarke's papers
+and book (`index.html#read`) for the method. The guide starts with "Try it with practice data" (`#start`, about 15
+minutes, steps only), then describes every feature; the screenshots sit in the sections they show. There is no separate
+tutorial: until v0.11 there was one (`tutorial.html`, before that "101" / 入門 at `101.html`); both addresses now only
+redirect to `guide.html#start`. Do not call anything on the site "101" or 入門: both read as an introduction to the
+method. Every page has the same nav and footer: Home / Guide / RTARG. The app's gear menu links to `{ja,en}/guide.html`
+(TA_SITE_URL in app.js).
 Version text on the site sits in elements marked `data-ta="version"` / `data-ta="year"`, written by tools/sync-version.mjs:
 mark new occurrences the same way instead of typing a version number.
 

@@ -89,7 +89,7 @@
           </label>
           <button id="backupSplitBtn" class="w-full text-left px-3 py-2 text-xs hover:bg-slate-50 text-slate-700 flex items-center space-x-2 border-b border-slate-100"><i class="ph ph-files"></i><span data-i18n="menu.backupSplit">Backup without document texts…</span></button>
           <button id="restoreBtn" class="w-full text-left px-3 py-2 text-xs hover:bg-slate-50 text-slate-700 flex items-center space-x-2 border-b border-slate-100"><i class="ph ph-upload-simple"></i><span data-i18n="menu.restore">Restore backup</span></button>
-          <a id="guideLink" href="https://jdaeyun.github.io/reflexive-thematic-analysis-canvas/" target="_blank" rel="noopener" class="w-full text-left px-3 py-2 text-xs hover:bg-slate-50 text-slate-700 flex items-center space-x-2 border-b border-slate-100"><i class="ph ph-book-open"></i><span data-i18n="menu.guide">Guide &amp; 101 tutorial</span></a>
+          <a id="guideLink" href="https://jdaeyun.github.io/reflexive-thematic-analysis-canvas/" target="_blank" rel="noopener" class="w-full text-left px-3 py-2 text-xs hover:bg-slate-50 text-slate-700 flex items-center space-x-2 border-b border-slate-100"><i class="ph ph-book-open"></i><span data-i18n="menu.guide">Guide</span></a>
           <a href="https://github.com/jdaeyun/reflexive-thematic-analysis-canvas" target="_blank" rel="noopener" class="w-full text-left px-3 py-2 text-xs hover:bg-slate-50 text-slate-700 flex items-center space-x-2 border-b border-slate-100"><i class="ph ph-github-logo"></i><span><span data-i18n="menu.about">About &amp; updates</span> <span id="appVersionLabel" class="text-slate-400"></span></span></a>
           <button id="resetBtn" class="w-full text-left px-3 py-2 text-xs hover:bg-rose-50 text-rose-700 flex items-center space-x-2"><i class="ph ph-trash"></i><span data-i18n="menu.reset">New / Reset</span></button>
         </div>
@@ -153,7 +153,18 @@
           </label>
           <button id="detectSpeakersBtn" class="px-2 py-1 text-[11px] rounded-md border border-slate-300 bg-white hover:bg-slate-50 cursor-pointer flex items-center gap-1 whitespace-nowrap" data-i18n-title="doc.detectTitle" title="Tag lines that start with “Name:” as that speaker"><i class="ph ph-users-three"></i><span class="hidden lg:inline" data-i18n="doc.detect">Detect speakers</span></button>
           <button id="docNoteToggle" class="relative px-2 py-1 text-[11px] rounded-md border border-slate-300 bg-white hover:bg-slate-50 cursor-pointer flex items-center gap-1 whitespace-nowrap" data-i18n-title="doc.notesTitle" title="Phase 1 familiarisation notes for this document"><i class="ph ph-notebook"></i><span class="hidden lg:inline" data-i18n="doc.notes">Notes</span><span id="docNoteDot" class="hidden w-1.5 h-1.5 rounded-full bg-indigo-500"></span></button>
-          <button id="reviseDocBtn" class="px-2 py-1 text-[11px] rounded-md border border-slate-300 bg-white hover:bg-teal-50 hover:text-teal-700 cursor-pointer" data-i18n-title="revise.btnTitle" title="Replace with a corrected version of this document (e.g. a missed pseudonym); coding is carried over"><i class="ph ph-file-arrow-up"></i></button>
+          <div class="relative">
+            <button id="docTextBtn" type="button" class="px-2 py-1 text-[11px] rounded-md border border-slate-300 bg-white hover:bg-teal-50 hover:text-teal-700 cursor-pointer" data-i18n-title="dtext.btnTitle" title="Correct or download the text of this document (coding is carried over)"><i class="ph ph-pencil-line"></i></button>
+            <div id="docTextMenu" class="hidden absolute right-0 mt-1 w-64 bg-white rounded-md shadow-lg border border-slate-200 z-50 overflow-hidden text-xs text-slate-700">
+              <button type="button" data-action="dtext-replace" class="w-full text-left px-3 py-2 hover:bg-slate-50 cursor-pointer flex items-center gap-2"><i class="ph ph-magnifying-glass"></i><span data-i18n="dtext.replace">Find and replace…</span></button>
+              <button type="button" data-action="dtext-edit" class="w-full text-left px-3 py-2 hover:bg-slate-50 cursor-pointer flex items-center gap-2"><i class="ph ph-pencil-simple-line"></i><span data-i18n="dtext.edit">Edit the text…</span></button>
+              <button type="button" data-action="dtext-file" class="w-full text-left px-3 py-2 hover:bg-slate-50 cursor-pointer flex items-center gap-2"><i class="ph ph-file-arrow-up"></i><span data-i18n="dtext.file">Replace with a corrected file…</span></button>
+              <div class="border-t border-slate-100"></div>
+              <button type="button" data-action="dtext-txt" class="w-full text-left px-3 py-2 hover:bg-slate-50 cursor-pointer flex items-center gap-2"><i class="ph ph-download-simple"></i><span data-i18n="dtext.downloadTxt">Download the text (.txt)</span></button>
+              <button type="button" data-action="dtext-docx" class="dtext-notcsv w-full text-left px-3 py-2 hover:bg-slate-50 cursor-pointer flex items-center gap-2"><i class="ph ph-file-doc"></i><span data-i18n="dtext.downloadDocx">Download the text (.docx)</span></button>
+              <button type="button" data-action="dtext-csv" class="dtext-csv w-full text-left px-3 py-2 hover:bg-slate-50 cursor-pointer flex items-center gap-2"><i class="ph ph-file-csv"></i><span data-i18n="dtext.downloadCsv">Download the answers (.csv)</span></button>
+            </div>
+          </div>
           <input type="file" id="reviseInput" accept=".txt,.docx,.doc,.csv" class="hidden">
           <button id="deleteDocBtn" class="px-2 py-1 text-[11px] rounded-md border border-slate-300 bg-white hover:bg-rose-50 hover:text-rose-700 cursor-pointer" data-i18n-title="doc.remove" title="Remove document"><i class="ph ph-trash"></i></button>
         </div>
@@ -449,11 +460,23 @@
   <!-- Replacing a document with a corrected version: what it does to the coding, and why (required) -->
   <div id="reviseModal" class="ta-modal hidden">
     <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl p-5 max-h-[90vh] flex flex-col gap-3">
-      <div class="flex items-center gap-2"><i class="ph ph-file-arrow-up text-teal-600"></i><div class="text-base font-bold text-slate-900" data-i18n="revise.title">Replace with a corrected version</div></div>
+      <div class="flex items-center gap-2"><i class="ph ph-file-arrow-up text-teal-600"></i><div id="reviseTitle" class="text-base font-bold text-slate-900" data-i18n="revise.title">Replace with a corrected version</div></div>
       <div id="reviseBody" class="flex-1 min-h-0 overflow-y-auto space-y-3"></div>
       <div class="flex justify-end gap-2">
         <button data-close-modal class="px-3 py-1.5 text-xs rounded-md border border-slate-300 hover:bg-slate-50 cursor-pointer" data-i18n="common.cancel">Cancel</button>
         <button id="reviseOk" class="px-3 py-1.5 text-xs font-bold rounded-md bg-teal-600 hover:bg-teal-700 text-white cursor-pointer disabled:opacity-40 disabled:pointer-events-none" data-i18n="revise.apply">Replace and carry the coding over</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Correcting a document's text in the app (find and replace, or edit): then the same review as a corrected file -->
+  <div id="textEditModal" class="ta-modal hidden">
+    <div class="bg-white rounded-xl shadow-2xl w-full max-w-3xl p-5 max-h-[90vh] flex flex-col gap-3">
+      <div class="flex items-center gap-2"><i class="ph ph-pencil-line text-teal-600"></i><div id="textEditTitle" class="text-base font-bold text-slate-900"></div></div>
+      <div id="textEditBody" class="flex-1 min-h-0 overflow-y-auto space-y-2"></div>
+      <div class="flex justify-end gap-2">
+        <button data-close-modal class="px-3 py-1.5 text-xs rounded-md border border-slate-300 hover:bg-slate-50 cursor-pointer" data-i18n="common.cancel">Cancel</button>
+        <button id="textEditNext" class="px-3 py-1.5 text-xs font-bold rounded-md bg-teal-600 hover:bg-teal-700 text-white cursor-pointer disabled:opacity-40 disabled:pointer-events-none" data-i18n="dtext.review">Review the changes</button>
       </div>
     </div>
   </div>

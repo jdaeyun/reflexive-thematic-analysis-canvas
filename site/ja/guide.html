@@ -16,7 +16,6 @@
     <a class="brand" href="index.html"><span class="logo">🏷️</span><span class="name">Reflexive Thematic Analysis Canvas</span></a>
     <nav class="nav" aria-label="サイト内">
       <a href="index.html">ホーム</a>
-      <a href="tutorial.html">チュートリアル</a>
       <a href="guide.html" aria-current="page"><span class="nav-long">使い方</span>ガイド</a>
       <a href="rtarg.html">RTARG<span class="nav-long"> 対応表</span></a>
       <a class="gh" href="https://github.com/jdaeyun/reflexive-thematic-analysis-canvas">GitHub</a>
@@ -31,6 +30,7 @@
   <nav class="toc" aria-label="目次">
     <div class="toc-title">目次</div>
     <ol>
+      <li><a href="#start">練習データで一通り試す</a></li>
       <li><a href="#screen">画面の構成</a></li>
       <li><a href="#files">取り込めるファイル</a></li>
       <li><a href="#tab1">タブ1 データに慣れる・コーディング</a></li>
@@ -49,7 +49,50 @@
 
   <article class="article">
     <h1>使い方ガイド</h1>
-    <p class="muted">すべての機能を、画面の順に説明します。はじめての方は、先に<a href="tutorial.html">チュートリアル</a>で全体の流れを体験するのがおすすめです。</p>
+    <p class="muted">アプリの使い方を、画面に出てくる順に説明します。再帰的テーマ分析を学んでいることを前提にしています。方法そのものは<a href="index.html#read">先に読んでほしい文献</a>を参照してください。</p>
+
+    <h2 id="start">練習データで一通り試す</h2>
+    <div class="meta"><span>⏱ 約15分</span><span>📁 架空の練習データ</span><span>🖥 パソコンのブラウザで</span></div>
+    <p>夜勤をテーマにした小さな架空のデータ（インタビュー3つと短いアンケート）で、4つのタブを一通り試します。各手順の詳しい説明は、この下の各節にあります。ここで作るコードやテーマは操作を試すためのもので、分析の手本ではありません。</p>
+    <ul>
+      <li>練習用データ：<a href="../practice-data-ja.zip">practice-data-ja.zip</a> — <code>interview_P01.txt</code>・<code>interview_P02.txt</code>・<code>interview_P03.txt</code>（病院や介護施設で夜勤をする3人へのインタビュー）と <code>survey.csv</code>（10人へのアンケート：年代・職種・夜勤の形態と2つの自由記述）。人物・職場・回答はすべて架空です。オフライン版の .zip にも <code>samples/tutorial/ja/</code> として入っています。</li>
+      <li>アプリ：<a href="../ta_canvas.html">アプリを開く</a>、または<a href="https://github.com/jdaeyun/reflexive-thematic-analysis-canvas/releases">リリースページ</a>のオフライン版を展開して <code>ta_canvas.html</code> をダブルクリックします。この2つは保存場所が別で、一方で作ったプロジェクトは他方からは見えません（移すときはバックアップと復元を使います）。</li>
+    </ul>
+    <div class="box try">
+      <div class="box-title">✋ 1. 設定と取り込み</div>
+      <ol>
+        <li>最初に出る<span class="ui">プロジェクト設定</span>で、<span class="ui">プロジェクト名</span>と<span class="ui">リサーチクエスチョン</span>（例：「病院や介護施設で夜勤をする人たちは、夜に働くことをどのように経験しているか。」）を入れて<span class="ui">保存</span>します。画面上部の<span class="ui">分析者</span>欄にイニシャルを入れます。</li>
+        <li><span class="ui">取り込み</span>を押して3つのインタビューを選びます（画面にドロップしても取り込めます）。続けて <code>survey.csv</code> を取り込み、列を選ぶ画面で<span class="ui">参加者ID</span>を「ID」、<span class="ui">コーディングする</span>を2つの自由記述、<span class="ui">属性</span>を残りの列にします。</li>
+        <li><code>interview_P01.txt</code> を開いて<span class="ui">話者を検出</span>を押し、P02・P03 でも同じようにします。<span class="ui">参加者</span>一覧で P01 にマウスを重ね、鉛筆のアイコンから属性を1行に1つ入れます：<code>年代: 40代</code>、<code>職種: 看護師</code>、<code>夜勤の形態: 2交代</code>（P02 は30代・介護福祉士・一人夜勤、P03 は20代・看護師・2交代）。</li>
+      </ol>
+    </div>
+    <div class="box try">
+      <div class="box-title">✋ 2. コーディング（タブ1）</div>
+      <ol>
+        <li>P01 の「夜は自分が最後の砦なんだと思います」を選び、「最初の判断は自分たち」と打って <kbd>Enter</kbd>：新しいコードができます。同じ部分を選んで<span class="ui">インビボ・コード</span>も押してみます。</li>
+        <li>P02 の「コールが二つ同時に鳴ったら、どっちに先に行くか、自分で決めないといけない。」を選び、一覧の「最初の判断は自分たち」をクリックします。</li>
+        <li>色の付いた部分をクリックして抜粋を開き、<span class="ui">代表抜粋</span>（★）の印とメモを付けます。<kbd>Ctrl</kbd>+<kbd>F</kbd> で「一人」を検索します。コードの ⋮ から名前の変更・統合・分割ができます。</li>
+        <li><kbd>Ctrl</kbd>+<kbd>J</kbd>（<kbd>⌘</kbd>+<kbd>J</kbd>）でジャーナルに書き、文書の上の<span class="ui">メモ</span>にデータに慣れる段階のメモを書きます。</li>
+      </ol>
+    </div>
+    <div class="box try">
+      <div class="box-title">✋ 3. テーマ（タブ2）</div>
+      <ol>
+        <li><span class="ui">2. テーマ</span>を開き、<span class="ui">新しい候補テーマ</span>に「夜の責任」と入れて<span class="ui">テーマ</span>を押します。左の一覧からコードをカードにドラッグします（<span class="ui">＋ コードを追加…</span>からも入れられます）。</li>
+        <li>カードの<span class="ui">抜粋を表示</span>で抜粋を読み、見直しメモを書きます。<span class="ui">すべての人の抜粋</span>を「職種: 介護福祉士」にすると、その人たちの抜粋だけを読めます（読み終えたら戻します）。</li>
+        <li><span class="ui">＋ サブテーマ</span>を作り、<span class="ui">定義と命名</span>に定義を書いて、ステータスを変えてみます。</li>
+        <li><span class="ui">関係図</span>に切り替え、テーマをドラッグして配置します。<span class="ui">テーマをつなぐ</span>で2つのテーマを順にクリックし、線をクリックして名前を付けます。</li>
+      </ol>
+    </div>
+    <div class="box try">
+      <div class="box-title">✋ 4. 執筆・記録・バックアップ</div>
+      <ol>
+        <li><span class="ui">4. 執筆</span>を開き、<span class="ui">分析の全体像</span>とテーマの記述を書きます。<span class="ui">使える抜粋</span>の<span class="ui">挿入</span>で抜粋を入れられます。<span class="ui">原稿と表（.docx）</span>で Word ファイルになります。</li>
+        <li><span class="ui">3. 分析の記録・ジャーナル</span>を開くと、判断とジャーナルが時系列で並んでいます。<span class="ui">その時点の構造</span>で、そのときのテーマ構造を見られます。</li>
+        <li>上部の<span class="ui">バックアップ</span>を押します。練習が終わったら、歯車メニューの<span class="ui">新規作成／リセット</span>で空のプロジェクトに戻せます。</li>
+      </ol>
+    </div>
+
 
     <h2 id="screen">画面の構成</h2>
     <p>画面上部に4つのタブと、どのタブからでも使えるボタンが並んでいます。</p>
@@ -66,17 +109,25 @@
     </table></div>
     <p>左の列の幅は、境目をドラッグして変えられます（ダブルクリックで元に戻ります）。幅はすべてのタブで共通です。</p>
 
+    <figure class="medium">
+      <img src="../assets/img/ja/setup.webp" width="680" height="520" loading="lazy" alt="プロジェクト設定の画面。プロジェクト名、リサーチクエスチョン、分析アプローチの説明、任意の「分析の立場・データの準備」欄がある。">
+      <figcaption>プロジェクト設定。<span class="ui">分析の立場・データの準備</span>（理論的前提、帰納的↔演繹的、意味的↔潜在的、データの準備）は任意ですが、論文の方法の節を書くときに役立ちます。あとからいつでも変えられ、変更は記録されます。</figcaption>
+    </figure>
     <h2 id="files">取り込めるファイル</h2>
     <div class="table-wrap"><table>
       <tr><th>形式</th><th>説明</th></tr>
       <tr><td><code>.txt</code></td><td>UTF-8、UTF-16（BOM 付き）、Shift_JIS を自動で判別します。1行が1つのまとまり（ブロック）になり、空行は除かれます。</td></tr>
-      <tr><td><code>.csv</code></td><td>取り込み時に、参加者 ID の列、コーディングする文章の列（複数可）、属性の列を選びます。1行が1人の参加者になります。</td></tr>
+      <tr><td><code>.csv</code></td><td>取り込み時に、参加者 ID の列、コーディングする文章の列（複数可）、属性の列を選びます。1行が1人の参加者になります。日時の列（フォームのタイムスタンプなど）には、最初はチェックが入りません。コーディングする文章ではなく、属性にすると人ごとにすべて違う値になり、回答者をたどる手がかりにもなるためです。必要なら属性にチェックしてください。</td></tr>
       <tr><td><code>.docx</code></td><td>本文の文章を取り出します。段落が1つのまとまりになります。</td></tr>
       <tr><td><code>.doc</code></td><td>Word 97–2003 形式。パスワード付きのファイルと、Word 95 以前の形式には対応していません。読み込むのは本文だけです（脚注・ヘッダー・テキストボックスは含みません）。うまく読めないときは、Word で <code>.docx</code> 形式で保存し直してから取り込んでください。</td></tr>
       <tr><td><code>.qdpx</code></td><td>他の質的分析ソフトの REFI-QDA プロジェクト（<a href="#refi">後述</a>）。</td></tr>
     </table></div>
-    <p>取り込んだ文章は固定され、あとから編集することはできません。コードは文章中の文字の位置を指しているためです。文字起こしの修正や匿名化は、取り込む前に済ませてください。</p>
+    <p>コードは取り込んだ本文の文字の位置を指しているので、本文は<a href="#correct">本文の修正</a>からだけ変えられます。コーディングは引き継がれ、修正の理由が記録に残ります。それでも、仮名化は取り込む前に済ませておいてください。</p>
 
+    <figure>
+      <img src="../assets/img/ja/csv-import.webp" width="840" height="620" loading="lazy" alt="CSV の取り込み画面。列ごとに、参加者 ID・コーディングする文章・属性のどれとして使うかを選ぶ。">
+      <figcaption>CSV の取り込み。1行が1人の参加者になり、選んだ文章の欄がそれぞれ1つの「回答」としてコーディングできるようになります。</figcaption>
+    </figure>
     <h2 id="tab1">タブ1 データに慣れる・コーディング</h2>
     <h3>文書と参加者</h3>
     <ul>
@@ -85,7 +136,14 @@
       <li><strong>手動でタグ付け</strong>：文章を選んで参加者一覧の<span class="ui">タグ</span>を押すか、参加者を行にドラッグします。同じ箇所に複数の話者を重複して割り当てることはできません。</li>
       <li><strong>参加者の編集</strong>：参加者にマウスを重ねて鉛筆のアイコンを押すと、名前、聞き手かどうか、属性（1行に1つ <code>キー: 値</code>）を変えられます。属性は表1と抜粋の絞り込みに使われます。</li>
       <li><strong>メモ</strong>：文書ごとの「データに慣れるフェーズのメモ」。</li>
-      <li><strong>修正版で置き換える</strong>（ごみ箱の隣のファイルのアイコン）：コーディングを始めたあとで文字起こしを直す必要が出たとき（仮名化漏れ、文字起こしの誤り）は、元のファイルを直してから、ここで選びます。アプリは新旧の本文を突き合わせ、コーディングした抜粋と話者のタグを引き継ぎます（推測はしません）。変更する前に、文言が変わる抜粋と、本文が削除された抜粋（削除されます）を一覧で示し、修正の理由を尋ねます。<em>仮名化漏れ</em>のときは、元の文言を分析の記録の中の引用からも取り除き（選べば、自分で書いたメモ・定義・記述・ジャーナルからも）、記録には残さず、元に戻すこともできません。同じ文言を含むほかの文書があれば、その名前を示します。<em>文字起こしの誤り</em>や<em>その他</em>のときは、何を直したかを記録に残し、元に戻せます。.csv から取り込んだ文書は、修正した .csv を選び、同じ列を選び直します。<code>samples/revision/</code> で試せます。</li>
+      <li id="correct"><strong>本文の修正</strong>（ごみ箱の隣の鉛筆のアイコン）：コーディングを始めたあとで文字起こしを直す必要が出たとき（仮名化漏れ、文字起こしの誤り）に使います。方法は3つです。
+        <ul>
+          <li><span class="ui">検索して置換…</span>：完全に一致する文字列を、<span class="ui">この文書</span>または<span class="ui">すべての文書</span>で置き換えます（複数の逐語録に残っていた名前も一度に直せます）。</li>
+          <li><span class="ui">本文を編集…</span>：本文全体を入力欄で直します。.csv から取り込んだ文書は1行が1つの回答で、行の中身は直せますが、行を増やしたり、減らしたり、空にしたりはできません。</li>
+          <li><span class="ui">修正したファイルで置き換える…</span>：元のファイルをアプリの外（Word など）で直してから選びます。.csv の文書は、修正した .csv を選び、同じ列を選び直します。<code>samples/revision/</code> で試せます。</li>
+        </ul>
+        どの方法でも、最後は同じ確認の画面になります。アプリは新旧の本文を突き合わせ、コーディングした抜粋と話者のタグを引き継ぎます（推測はしません）。変更する前に、文言が変わる抜粋と、本文が削除された抜粋（削除されます）を一覧で示し、修正の理由を尋ねます。<em>仮名化漏れ</em>のときは、元の文言を分析の記録の中の引用からも取り除き（選べば、自分で書いたメモ・定義・記述、コードやテーマの名前、参加者のラベル、ジャーナルからも）、記録には残さず、元に戻すこともできません。同じ文言を含むほかの文書があれば、その名前を示します。<em>文字起こしの誤り</em>や<em>その他</em>のときは、何を直したかを記録に残し、元に戻せます。</li>
+      <li><strong>本文の書き出し</strong>（同じメニュー）：文書の今の本文を <code>.txt</code> か <code>.docx</code> で書き出します（.csv の文書は、参加者・質問・回答の1行1回答の .csv。取り込みで選ばなかった列は、もともと保存していません）。修正のあと、元のファイルを差し替えるのに使えます。書き出したことは分析の記録に残ります。</li>
     </ul>
 
     <h3>コーディング</h3>
@@ -103,9 +161,21 @@
       <tr><td>コードの抜粋を一覧する</td><td>文章を選んでいない状態で、コード一覧のコードをクリック。</td></tr>
     </table></div>
 
+    <figure>
+      <img src="../assets/img/ja/selection.webp" width="1160" height="520" loading="lazy" alt="本文の一部を選んだところ。右側に「選択中の文章」が表示され、インビボ・コードのボタンと、コードの一覧がある。">
+      <figcaption>文章を選ぶと、右上に<span class="ui">選択中の文章</span>が出ます。そのままキーを打ち始めると、新しいコードの入力欄に移ります。</figcaption>
+    </figure>
+    <figure>
+      <img src="../assets/img/ja/coding.webp" width="1440" height="860" loading="lazy" alt="コーディングの画面全体。本文の右の余白に付いたコードの名前が並び、右側に開いた抜粋の詳細（代表抜粋の印、コード、メモ）が表示されている。">
+      <figcaption>左に文書と参加者、中央に本文（左に話者、右に付いたコード）、右に抜粋の詳細とコードの一覧。</figcaption>
+    </figure>
     <h3>全文検索</h3>
     <p>左上の検索欄（<kbd>Ctrl</kbd>+<kbd>F</kbd>）で、すべての文書の本文を検索します。大文字と小文字、全角と半角は区別しません。結果は文書ごとに文脈つきで並び、クリックするとその場所に移ります。<kbd>Enter</kbd> で次、<kbd>Shift</kbd>+<kbd>Enter</kbd> で前、<kbd>Esc</kbd> で検索をやめます。抜粋の絞り込み（下記）を使っているときは、そのグループの発言だけを検索します。</p>
 
+    <figure>
+      <img src="../assets/img/ja/search.webp" width="1120" height="600" loading="lazy" alt="全文検索。左に検索結果が文書ごとに並び、本文では見つかった箇所が黄色、今見ている箇所がオレンジで示されている。">
+      <figcaption>全文検索。大文字と小文字、全角と半角は区別しません。<kbd>Esc</kbd> で検索をやめると、文書の一覧に戻ります。</figcaption>
+    </figure>
     <h3>コードの編集・統合・分割・削除</h3>
     <p>コードの右の ⋮ から開きます。</p>
     <ul>
@@ -116,13 +186,17 @@
       <li><strong>理由</strong>（任意）：名前の変更・統合・分割・削除の理由として分析の記録に残ります。</li>
     </ul>
 
+    <figure class="medium">
+      <img src="../assets/img/ja/split.webp" width="720" height="740" loading="lazy" alt="コードの分割画面。抜粋の一覧にチェックを付け、新しいコードの名前と、任意の理由を入力する。">
+      <figcaption>コードの分割。「一人じゃないと感じる瞬間」のうち、朝の申し送りの場面だけを別のコードにしようとしているところ。</figcaption>
+    </figure>
     <h3>数の表示</h3>
     <p>コードごとの抜粋数・参加者数は、初期設定で隠れています。<span class="ui">数を表示</span>で表示を切り替えられます（タブ1とタブ2で共通）。</p>
 
     <h2 id="tab2">タブ2 テーマ</h2>
     <h3>ボード</h3>
     <ul>
-      <li><strong>テーマを作る</strong>：<span class="ui">新しい候補テーマ…</span>に名前を入れて<span class="ui">＋ テーマ</span>。サブテーマはカードの<span class="ui">＋ サブテーマ</span>から（1階層まで）。</li>
+      <li><strong>テーマを作る</strong>：<span class="ui">新しい候補テーマ…</span>に名前を入れて<span class="ui">テーマ</span>を押します。サブテーマはカードの<span class="ui">＋ サブテーマ</span>から（1階層まで）。</li>
       <li><strong>コードを入れる</strong>：左のコード一覧からカードにドラッグするか、カードの<span class="ui">＋ コードを追加…</span>から選びます（キーボードやタッチ操作でも使えます）。カード間のドラッグで移動、× か一覧に戻すと外れます。1つのコードを複数のテーマに入れられます。</li>
       <li><strong>テーマはコードを入れる箱ではありません</strong>：テーマは、抜粋を読み、解釈して作るものです。コードはそのための道具です。カードの名前の下には、テーマの核となる意味（中心概念）が表示されます（定義がまだないときは問いが出ます。クリックすると定義を書けます）。その下のコードは、テーマの手がかりになったものです。</li>
       <li><strong>抜粋をテーマから外す</strong>：コードをテーマに入れたら、<strong>抜粋を表示</strong>で抜粋を読み直してください。テーマのコードは付いているものの、読んだ結果このテーマの中心概念を共有していない抜粋は、⊖ でこのテーマから外せます。コードはそのまま残り、判断と（任意の）理由は分析の記録に残ります。外した抜粋はカードに一覧で表示され、戻すこともできます。あるコードの抜粋の多くが別のテーマに属すると感じたら、コードを<a href="#tab1">分割</a>します。</li>
@@ -132,8 +206,16 @@
       <li><strong>抜粋を表示</strong>：テーマ（とサブテーマ）のすべての抜粋を、代表抜粋を先にして表示します。クリックで本文に戻れます。</li>
       <li><strong>ステータスでの絞り込み</strong>と、テーマの並べ替え（↑↓）。</li>
     </ul>
+    <figure>
+      <img src="../assets/img/ja/themes.webp" width="1440" height="860" loading="lazy" alt="テーマのボード。テーマカードの中にコードが入り、フェーズ4の見直しの問い、フェーズ5の定義、抜粋の一覧がある。">
+      <figcaption>テーマのボード。ここでは見直しと定義まで進んだ状態を示しています。最初はテーマ名とコードだけで十分です。</figcaption>
+    </figure>
     <h3>抜粋の絞り込み</h3>
     <p>タブ1のコード一覧とタブ2のコード一覧の上にある<span class="ui">すべての人の抜粋</span>から、属性（例：職種: 介護福祉士）か参加者1人を選ぶと、コード一覧・テーマカード・全文検索の抜粋がその人たちのものだけになります。グループごとに読み比べるための表示で、数・テーマの構造・出力には影響しません。属性は語りを文脈の中で読むための手がかりです。この絞り込みはグループ間の差を示したり確かめたりするものではなく、テーマを年齢や職種のような変数で説明するためのものでもありません。</p>
+    <figure>
+      <img src="../assets/img/ja/filter.webp" width="900" height="620" loading="lazy" alt="抜粋の絞り込み。「職種: 介護福祉士」を選ぶと、コード一覧とテーマカードの抜粋が介護福祉士のものだけになる。">
+      <figcaption>抜粋の絞り込み。属性（年代・職種など）や参加者1人ずつで、抜粋を読み比べられます。</figcaption>
+    </figure>
     <h3>控えめなヒント</h3>
     <p>テーマの名前（フェーズ5の欄）、サブテーマ（サブテーマがあるとき）、テーマの数（見直しが始まったら、ボードの上）について、数の目安ではなく問いを添えています。定義を書かずに定義済みにしたときは、カードに小さなヒントが出ます。作業を止めることはありません。</p>
     <h3>関係図</h3>
@@ -143,9 +225,17 @@
       <li><span class="ui">関係図（.svg）</span>で保存できます。Word の原稿には図1として入ります。ステータスを「保留」にしたテーマは表示されません。</li>
     </ul>
 
+    <figure class="medium">
+      <img src="../assets/img/ja/map.webp" width="900" height="800" loading="lazy" alt="テーマの関係図。テーマとサブテーマが箱で示され、名前を付けた線でつながっている。">
+      <figcaption>テーマの関係図。<span class="ui">関係図（.svg）</span>で保存でき、Word の原稿には図1として入ります。</figcaption>
+    </figure>
     <h2 id="tab3">タブ3 分析の記録・ジャーナル</h2>
     <h3>分析の記録（自動）</h3>
     <p>取り込み、コードの作成・名前変更・統合・分割・削除、テーマの作成・変更・ステータス、見直しメモと定義、話者のタグ、プロジェクト設定の変更、代表抜粋（★）の指定と解除、個々のコーディング操作が、日時と分析者の名前つきで記録されます。初期表示は「解釈上の判断のみ」で、個々のコーディング操作は隠れています。どの記録にも<span class="ui">メモを添える</span>で後からメモを関連づけられます。</p>
+    <figure>
+      <img src="../assets/img/ja/audit.webp" width="1440" height="860" loading="lazy" alt="分析の記録の画面。省察ジャーナルの書き込みと、テーマやコードの変更の記録が時系列で並ぶ。左はジャーナルの入力欄。">
+      <figcaption>分析の記録と省察ジャーナル。解釈上の判断とジャーナルは、執筆タブの付録Aとして論文の補足資料にできます。</figcaption>
+    </figure>
     <h3>省察ジャーナル</h3>
     <ul>
       <li>どのタブからでも <kbd>Ctrl</kbd>+<kbd>J</kbd>（<kbd>⌘</kbd>+<kbd>J</kbd>）で開けます。広い画面では横に並び、狭い画面では上に重なります。タブ1で画面の幅が足りないときは、本文が細くならないよう、右側のコードの列の上に重なります。閉じても書きかけは消えません。</li>
@@ -154,9 +244,17 @@
       <li>書き込みのたびに、その時点のテーマ構造が保存されます。<span class="ui">その時点の構造</span>から、そのときの構造と、その後に何が変わったかを見られます。</li>
     </ul>
 
+    <figure class="medium">
+      <img src="../assets/img/ja/journal.webp" width="740" height="760" loading="lazy" alt="省察ジャーナルの引き出し。開いていた文書と抜粋が自動で添付され、メモの種類を選んで書ける。下に最近の書き込みが並ぶ。">
+      <figcaption>省察ジャーナル。どのタブからでも開け、そのとき読んでいた文書や抜粋が自動で添付されます。書くかどうかは自由で、作業を止めることはありません。</figcaption>
+    </figure>
     <h2 id="tab4">タブ4 執筆</h2>
     <h3>分析の記述（フェーズ6）</h3>
     <p>最初に開くのは、表ではなく書くための画面です。<span class="ui">分析の全体像</span>、テーマ・サブテーマごとの記述、<span class="ui">全体のまとめ：テーマ間のつながりと考察</span>を書きます。各テーマの<span class="ui">使える抜粋</span>から<span class="ui">挿入</span>を押すと、カーソルの位置に抜粋が入ります。</p>
+    <figure>
+      <img src="../assets/img/ja/writing.webp" width="1440" height="860" loading="lazy" alt="執筆の画面。分析の全体像の欄、テーマごとの定義と記述の欄、挿入できる抜粋の一覧がある。左に補助的な表の一覧と出力のボタン。">
+      <figcaption>分析の記述。左の一覧から、分析の概要・参加者の表・テーマと抜粋の表・付録A（分析の記録）も確認できます。</figcaption>
+    </figure>
     <h3>補助的な表</h3>
     <div class="table-wrap"><table>
       <tr><th>表</th><th>内容</th><th>初期設定</th></tr>
@@ -200,7 +298,7 @@
 
     <h2 id="sensitive">機微なデータを扱うとき（医療などの現場で）</h2>
     <ul>
-      <li><strong>取り込む前に仮名化を終えてください。</strong>取り込んだ本文は、コーディング・引用・出力のもとになります。名前や地名など個人を特定できる情報は、文字起こしの段階で削除または置き換えておきます。漏れていたときは、元のファイルを直し、<a href="#tab1">修正版で置き換える</a>で理由に<em>仮名化漏れ</em>を選びます。コーディングは引き継がれ、元の文言はプロジェクトから取り除かれます。以前のバックアップや書き出したファイルには残っているので、削除して新しくバックアップを取ってください。</li>
+      <li><strong>取り込む前に仮名化を終えてください。</strong>取り込んだ本文は、コーディング・引用・出力のもとになります。名前や地名など個人を特定できる情報は、文字起こしの段階で削除または置き換えておきます。漏れていたときは、<a href="#correct">検索して置換…</a>（すべての文書）で理由に<em>仮名化漏れ</em>を選びます。コーディングは引き継がれ、元の文言はプロジェクトから取り除かれます。元のファイル、以前のバックアップや書き出したファイルには残っているので、元のファイルは修正後の本文（<span class="ui">本文を書き出す（.txt）</span>）で差し替え、古いバックアップや書き出したファイルは削除して、新しくバックアップを取ってください。</li>
       <li><strong>データはパソコンの外に出ません。</strong>サーバーも AI も使いません。オンライン版でもアプリを読み込むだけで、データはブラウザの中にとどまります。施設の方針によっては、オフライン版（リリースページの ZIP）をパソコンや院内ネットワークに展開し、そこから <code>ta_canvas.html</code> を開いて使えます。</li>
       <li><strong>本文を含まないバックアップ</strong>（歯車メニュー）は、2つのファイルを保存します。<code>…_analysis.json</code> は文書の本文と抜粋の引用を除いたプロジェクト、<code>…_texts.json</code> は本文だけです。本文のファイルは、データを置くべき場所（例：倫理審査で定めた保管先）に置いてください。復元するときは<span class="ui">バックアップから復元</span>で analysis ファイルを開き、本文のファイルか、元の .txt・.docx・.doc ファイルを選びます。本文の内容で照合します。</li>
       <li>自分で書いたもの（メモ、定義、分析的な記述、ジャーナル）は analysis ファイルに残ります。データを引用していることがあるので、このファイルも慎重に扱ってください。</li>
@@ -242,11 +340,11 @@
     <details class="faq"><summary>複数のプロジェクトを並行して進められますか？</summary><p>1つのブラウザで扱えるのは1つのプロジェクトです。バックアップと復元で切り替えるか、ブラウザを分けて（例：Chrome と Firefox）使ってください。</p></details>
     <details class="faq"><summary>コーディングした箇所の色がまぶしいときは？</summary><p>右上の歯車の<span class="ui">マーカーの色</span>で、<span class="ui">控えめ（目に優しい）</span>か<span class="ui">下線のみ</span>に切り替えられます。表示だけの設定で、データやコードの色そのものは変わりません。</p></details>
     <details class="faq"><summary>文字化けしたときは？</summary><p>.txt と .csv は UTF-8・UTF-16・Shift_JIS を自動で判別します。それでも文字化けする場合は、メモ帳などで UTF-8 として保存し直してから取り込んでください。</p></details>
-    <details class="faq"><summary>取り込んだ文章を直したいときは？</summary><p>元のファイルを直してから、本文の上のファイルのアイコン「<a href="#tab1">修正版で置き換える</a>」を使ってください。コーディングは引き継がれ、修正の理由は分析の記録に残ります。アプリの中で本文を直接書き換えることはできません。データへの変更には、必ず理由が記録に残るようにするためです。</p></details>
+    <details class="faq"><summary>取り込んだ文章を直したいときは？</summary><p>本文の上の鉛筆のアイコン「<a href="#correct">本文の修正</a>」から、検索して置換・本文を編集・修正したファイルで置き換える、のどれかを使ってください。コーディングは引き継がれ、修正の理由は分析の記録に残ります。データへの変更には、必ず理由が記録に残ります。<span class="ui">本文を書き出す</span>で、修正後の本文をファイルとして受け取れます。</p></details>
     <details class="faq"><summary>不具合の報告や要望は？</summary><p><a href="https://github.com/jdaeyun/reflexive-thematic-analysis-canvas/issues">GitHub の Issues</a> へどうぞ。質的研究者からのフィードバックを特に歓迎しています。</p></details>
 
     <div class="pager">
-      <a href="tutorial.html"><span class="label">← 前へ</span><span class="title">チュートリアル — 練習データでアプリを使ってみる</span></a>
+      <a href="index.html"><span class="label">← ホーム</span><span class="title">Reflexive Thematic Analysis Canvas について</span></a>
       <a href="rtarg.html"><span class="label">次へ →</span><span class="title">RTARG 対応表</span></a>
     </div>
   </article>
@@ -256,7 +354,7 @@
 <footer class="site-footer">
   <div class="inner">
     <div>Reflexive Thematic Analysis Canvas · MIT License · © 2026 Jeong, Dae Yun</div>
-    <div><a href="index.html">ホーム</a> · <a href="tutorial.html">チュートリアル</a> · <a href="rtarg.html">RTARG 対応表</a> · <a href="https://github.com/jdaeyun/reflexive-thematic-analysis-canvas">GitHub</a> · <a href="../en/guide.html" lang="en">English</a></div>
+    <div><a href="index.html">ホーム</a> · <a href="rtarg.html">RTARG 対応表</a> · <a href="https://github.com/jdaeyun/reflexive-thematic-analysis-canvas">GitHub</a> · <a href="../en/guide.html" lang="en">English</a></div>
   </div>
 </footer>
 </body>

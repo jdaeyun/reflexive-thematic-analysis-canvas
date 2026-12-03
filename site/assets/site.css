@@ -149,7 +149,7 @@ figure.medium { max-width: 40rem; }
 .flow .step h3 { font-size: 1.02rem; margin-bottom: 0.35rem; }
 .flow .step p { color: var(--muted); font-size: 0.93rem; margin: 0; }
 
-/* ---------- Tutorial (101) ---------- */
+/* ---------- Practice steps and boxes (guide #start) ---------- */
 .doc { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.5rem; padding: 2.5rem 0 4rem; }
 @media (min-width: 1024px) { .doc { grid-template-columns: 15rem minmax(0, 1fr); } }
 .toc { font-size: 0.9rem; }
