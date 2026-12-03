@@ -25,7 +25,7 @@ I18N.en = {
   'hdr.lastBackup': 'Last backup: {when}', 'hdr.noBackup': 'No backup yet', 'hdr.lastBackupTitle': 'Last backup saved {time} (on this computer)', 'time.justNow': 'just now',
   'hdr.undo': 'Undo', 'hdr.backup': 'Backup', 'hdr.backupTitle': 'Save the whole project as a .json file', 'hdr.menu': 'Settings',
   'marker.label': 'Coding highlights', 'marker.standard': 'Standard', 'marker.soft': 'Soft (easier on the eyes)', 'marker.underline': 'Underline only',
-  'menu.restore': 'Restore backup', 'menu.guide': 'Guide & tutorial', 'menu.about': 'About & updates', 'menu.reset': 'New / Reset',
+  'menu.restore': 'Restore backup', 'menu.guide': 'Guide', 'menu.about': 'About & updates', 'menu.reset': 'New / Reset',
   'tab.code': '1. Familiarise & Code', 'tab.codeShort': '1 Code', 'tab.themes': '2. Themes', 'tab.themesShort': '2 Themes',
   'tab.audit': '3. Record & Journal', 'tab.auditShort': '3 Record', 'tab.export': '4. Writing up', 'tab.exportShort': '4 Write',
   'phase.1': 'Familiarising', 'phase.2': 'Coding', 'phase.3': 'Initial themes', 'phase.4': 'Reviewing', 'phase.5': 'Defining', 'phase.6': 'Writing up',

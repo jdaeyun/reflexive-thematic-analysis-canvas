@@ -7,8 +7,8 @@ development, an analysis record with a reflexive journal, and a write-up exporte
 no account, no AI.
 
 🌐 **Website (English / 日本語):** https://jdaeyun.github.io/reflexive-thematic-analysis-canvas/ — what the app is for,
-its design principles and what it does not do, a tutorial with practice data, the guide to every feature, and the RTARG
-mapping. You can open the app there without downloading anything.
+its design principles and what it does not do, the guide (a short round with practice data, then every feature), and the
+RTARG mapping. You can open the app there without downloading anything.
 
 > The app supports reflexive TA only, and it does not teach the method: it assumes you have studied it (see
 > [What to read first](https://jdaeyun.github.io/reflexive-thematic-analysis-canvas/en/index.html#read)).
@@ -62,7 +62,7 @@ Audio, video, images and PDF are not read, and the app does not transcribe.
 * **From the repository:** clone it and double-click `ta_canvas.html`, or `npm install` then `npm run serve` and open
   http://localhost:8080/ta_canvas.html.
 * Practice and sample data: [`samples/`](samples/) (fictional). [`samples/tutorial/`](samples/tutorial/) holds the
-  dataset for the [tutorial](https://jdaeyun.github.io/reflexive-thematic-analysis-canvas/en/tutorial.html).
+  dataset for [Try it with practice data](https://jdaeyun.github.io/reflexive-thematic-analysis-canvas/en/guide.html#start).
 
 ## REFI-QDA (.qdpx)
 

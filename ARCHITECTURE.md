@@ -457,13 +457,16 @@ Re-run `npm run css` after using a Tailwind class that appears nowhere else. `np
 
 `.github/workflows/pages.yml` publishes site/ together with the app (ta_canvas.html, app/, samples/) and one practice-data
 zip per language on every push to main; pages link to the app as `../ta_canvas.html`. When a change is visible in the
-UI or changes how something works, update BOTH languages of the tutorial and the guide, and re-run
+UI or changes how something works, update BOTH languages of the guide, and re-run
 `node tools/site-screenshots.cjs` if screenshots are affected. UI labels quoted on the site must match `I18N` exactly
 (`<span class="ui">`). The site never presents the app as a way to learn reflexive TA or as suited to someone who has not
-studied it: the tutorial (チュートリアル, `tutorial.html`) is practice with the app ("not an introduction to the method"), and
-pages point to Braun & Clarke's papers and book (`index.html#read`) for the method. Do not call it "101" or 入門: both read
-as an introduction to the method (until v0.10 it was "101" / 入門 at `101.html`, which now only redirects to tutorial.html).
-Every page has the same nav and footer: Home / Tutorial (チュートリアル) / Guide / RTARG. The app's gear menu links to `{ja,en}/guide.html` (TA_SITE_URL in app.js).
+studied it: the guide is about the app ("not an introduction to the method"), and pages point to Braun & Clarke's papers
+and book (`index.html#read`) for the method. The guide starts with "Try it with practice data" (`#start`, about 15
+minutes, steps only), then describes every feature; the screenshots sit in the sections they show. There is no separate
+tutorial: until v0.11 there was one (`tutorial.html`, before that "101" / 入門 at `101.html`); both addresses now only
+redirect to `guide.html#start`. Do not call anything on the site "101" or 入門: both read as an introduction to the
+method. Every page has the same nav and footer: Home / Guide / RTARG. The app's gear menu links to `{ja,en}/guide.html`
+(TA_SITE_URL in app.js).
 Version text on the site sits in elements marked `data-ta="version"` / `data-ta="year"`, written by tools/sync-version.mjs:
 mark new occurrences the same way instead of typing a version number.
 

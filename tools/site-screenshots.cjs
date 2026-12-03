@@ -2,7 +2,7 @@
 // Builds a small, realistic demo project in each language through the app's own functions, then captures each view.
 // Needs Playwright (with Chromium) and Python 3 with Pillow (PNG → WebP):
 //   node tools/site-screenshots.cjs
-// Re-run after visible UI changes so the tutorial and the guide keep matching the app.
+// Re-run after visible UI changes so the guide keeps matching the app.
 const { chromium } = require('playwright');
 const path = require('path');
 const fs = require('fs');

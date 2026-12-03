@@ -1,4 +1,4 @@
-# Website on GitHub Pages: the pages in site/ (ja + en), the app itself (so the tutorial can say "open it here"),
+# Website on GitHub Pages: the pages in site/ (ja + en), the app itself (so the guide can say "open it here"),
 # and the practice data as one .zip per language. No build step: files are copied as they are.
 # One-time setup: Settings → Pages → Build and deployment → Source: "GitHub Actions".
 name: Website
