@@ -212,7 +212,7 @@ async function buildProject(page, lang) {
     }
     const pos = [[60, 250], [560, 250], [560, 470], [60, 30]]; // the candidate theme sits above the first, clear of its subtheme
     made.forEach((t, i) => { t.mapX = pos[i][0]; t.mapY = pos[i][1]; });
-    await dbPutMany('themes', made);
+    await saveChange(putOps('themes', made.map(t => ({ ...t }))));
     state.meta.mapLinks = P.links.map(([a, b, label], i) => ({ id: 'lnk' + i, from: made[a].id, to: made[b].id, label }));
     state.meta.storyline = P.overview;
     await saveMeta();
@@ -238,6 +238,11 @@ async function shot(page, lang, name, clip) {
     fs.mkdirSync(path.join(OUT, lang), { recursive: true });
     const P = PLAN[lang];
     const ctx = await browser.newContext({ locale: lang === 'ja' ? 'ja-JP' : 'en-GB', viewport: { width: 1440, height: 860 }, deviceScaleFactor: 2 });
+    // The app asks with its own dialog (askConfirm / showNotice): answer OK as soon as it opens
+    await ctx.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+      const m = document.getElementById('askModal');
+      if (m) new MutationObserver(() => { if (!m.classList.contains('hidden')) setTimeout(() => document.getElementById('askOk').click(), 0); }).observe(m, { attributes: true, attributeFilter: ['class'] });
+    }));
     const page = await ctx.newPage();
     page.on('pageerror', e => console.error('page error:', e.message));
     await page.goto(APP);
