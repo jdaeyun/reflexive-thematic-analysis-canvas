@@ -1,6 +1,6 @@
 # 🏷️ Reflexive Thematic Analysis Canvas
 
-**Version 0.11.1 (beta)**
+**Version 0.12.0 (beta)**
 
 A browser-only workspace for **reflexive thematic analysis** (Braun & Clarke) of qualitative text data: coding, theme
 development, an analysis record with a reflexive journal, and a write-up exported to Word, Markdown or CSV. No server,
