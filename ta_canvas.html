@@ -98,6 +98,13 @@
     </div>
   </header>
   <!-- Same project open in another tab or window of this browser: both write to the same storage -->
+  <!-- ?demo: a separate project of fictional practice data (app.js, setupDemo) -->
+  <div id="demoBanner" role="status" class="hidden items-center gap-2 bg-sky-50 border-b border-sky-200 text-sky-900 text-xs px-4 py-1.5 shrink-0">
+    <i class="ph ph-flask text-sm shrink-0"></i>
+    <span data-i18n="demo.banner">Demo: an analysis of fictional practice data, kept apart from your own project. Change anything you like.</span>
+    <button id="demoResetBtn" type="button" class="ml-auto shrink-0 font-semibold hover:underline cursor-pointer" data-i18n="demo.reset">Start the demo again</button>
+    <a href="ta_canvas.html" class="shrink-0 font-semibold hover:underline" data-i18n="demo.leave">Leave the demo</a>
+  </div>
   <div id="multiTabBanner" role="status" class="hidden items-center gap-2 bg-amber-50 border-b border-amber-200 text-amber-900 text-xs px-4 py-1.5 shrink-0">
     <i class="ph ph-warning text-sm shrink-0"></i>
     <span data-i18n="multiTab.text">This project is also open in another tab or window. Changes made in one are not shown in the other and can overwrite each other: keep working in one tab only.</span>
@@ -183,7 +190,8 @@
     </section>
 
     <!-- Right: selection, codebook, extract details -->
-    <aside class="w-80 bg-white border-l border-slate-200 flex flex-col min-h-0 shrink-0">
+    <aside class="right-col bg-white border-l border-slate-200 flex flex-col min-h-0">
+      <div class="col-resizer col-resizer-right" data-side="right" data-i18n-title="layout.resize" title="Drag to resize (double-click to reset)"></div>
       <div id="selectionPanel" class="m-3 mb-2 p-2.5 rounded-lg bg-indigo-50/60 border border-indigo-100"></div>
       <div id="segmentPanel" class="hidden mx-3 mb-2 p-2.5 rounded-lg bg-white border border-slate-300 shadow-sm"></div>
       <div class="px-3 pt-1 flex items-center justify-between">

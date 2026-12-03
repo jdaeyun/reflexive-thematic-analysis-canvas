@@ -17,6 +17,8 @@ Your data
   - Clearing the browser's site data removes the project. Make a backup at the end of each session.
 
 Try it
+  - Double-click  demo.html  to open the demo: a fictional analysis of the practice data, already coded, with themes,
+    a map and a write-up. It is kept apart from your own project, so change anything you like.
   - samples/ contains fictional files in every supported format (.txt, .csv, .docx, .doc).
 
 Version and licence

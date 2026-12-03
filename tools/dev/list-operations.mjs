@@ -33,7 +33,7 @@ const ALLOWED = {
   'coding.js clearParticipantInSelection': { flags: ['no-log'], why: 'speaker bookkeeping (like tagging on import), not an interpretive change' },
   'coding.js renderSegmentPanel bindPendingCommit(memo)': { flags: ['mutate-first', 'no-log'], why: TEXT_FIELD + '; memos are the researcher\'s own writing, not logged' },
   'coding.js setupCodingEvents bindPendingCommit(docNote)': { flags: ['mutate-first'], why: TEXT_FIELD },
-  'revise.js applyRevision': { flags: ['mutate-first'], why: WHOLE },
+  'revise.js applyRevisions': { flags: ['mutate-first'], why: WHOLE },
   'themes.js bindThemeCards bindPendingCommit(nameEl)': { flags: ['mutate-first'], why: TEXT_FIELD },
   'themes.js bindThemeCards bindPendingCommit(box)': { flags: ['mutate-first'], why: TEXT_FIELD },
   'themes.js moveTheme': { flags: ['no-log'], why: 'the order of themes on the board is layout' },
@@ -45,7 +45,7 @@ const ALLOWED = {
   'export.js renderNarrativeEditor bindPendingCommit(ta)': { flags: ['mutate-first'], why: TEXT_FIELD },
   'refi-qda.js importQdpx': { flags: ['mutate-first'], why: 'the import is built inside `state` (it looks up what it added as it goes), stored in one saveChange; memory is put back if that fails' },
   'app.js checkProjectIntegrity': { flags: ['mutate-first'], why: 'the start-up repair, written as a whole project (dbReplaceProject); if that fails, the next start repairs again' },
-  'app.js restoreProject': { flags: ['mutate-first'], why: WHOLE },
+  'app.js installProject': { flags: ['mutate-first', 'no-log'], why: WHOLE + ' (Restore, the demo); the entry comes from the caller (Restore: log.restored; the demo starts with its own record)' },
   'app.js resetProject': { flags: ['mutate-first', 'no-log'], why: 'empties the whole project (dbReplaceProject) and then memory; the record goes with everything else' }
 };
 const EVENT_PROP = /^on[a-z]+$/;

@@ -277,7 +277,8 @@ function participantBatch() {
 
 // A column of dates or times: a name that says so, or (almost) every value shaped like one
 const DATE_VALUE = /^\s*(\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})([ T]+\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?\s*(Z|[AP]M|[+-]\d{2}:?\d{2}|GMT[+-]?\d*)?)?\s*$/i;
-const DATE_NAME = /^(time ?stamp|date|time|submitted( at)?|submission (date|time)|start(ed)? (date|time)|end (date|time)|completed( at)?|タイムスタンプ|日時|日付|回答日時?|送信日時|開始日時|終了日時)$/i;
+// ("Time" alone is not here: as in Pre / Post or Day / Night it is often an attribute; its values decide)
+const DATE_NAME = /^(time ?stamp|date|submitted( at)?|submission (date|time)|start(ed)? (date|time)|end (date|time)|recorded date|completed( at)?|タイムスタンプ|日時|日付|回答日時?|送信日時|開始日時|終了日時|開始時刻|完了時刻|終了時刻|回答時刻)$/i;
 function isDateColumn(name, values) {
   if (DATE_NAME.test(String(name || '').trim())) return true;
   const filled = values.map(v => String(v ?? '').trim()).filter(Boolean);

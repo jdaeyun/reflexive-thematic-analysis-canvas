@@ -266,9 +266,18 @@ async function restoreProject(file) {
   // restored project: wait for every save already running
   await flushAllPendingSaves();
   await settleSaves();
-  const clean = sanitizeProjectData(data);
-  // Keep the open project: if writing the backup fails, nothing in the browser changes (one transaction) and
-  // the project in memory is put back as well.
+  try {
+    await installProject(sanitizeProjectData(data), { category: 'system', ak: 'log.restored', ap: { file: file.name } });
+  } catch (e) {
+    console.error('restore', e);
+    await showNotice(tr('restore.failed', { error: e?.message || String(e) }));
+    return;
+  }
+  showToast(tr('toast.restored'), 'success');
+}
+// Replaces the whole project with clean (sanitised) data, its entry (if any) in the same write. If writing fails,
+// nothing in the browser changes (one transaction), the project in memory is put back, and the error is thrown.
+async function installProject(clean, entry = null) {
   const before = { meta: state.meta };
   for (const c of COLLECTIONS) before[c] = state[c];
   for (const c of COLLECTIONS) state[c] = clean.collections[c];
@@ -276,24 +285,57 @@ async function restoreProject(file) {
   state.logs.sort((a, b) => a.ts - b.ts);
   state.docs.sort((a, b) => a.createdAt - b.createdAt);
   repairReferences(); // state only: everything is written in full below
-  state.logs.push(logEntry({ category: 'system', ak: 'log.restored', ap: { file: file.name } })); // in the same write
+  if (entry) state.logs.push(logEntry(entry));
   try {
     await dbReplaceProject(state, state.meta);
   } catch (e) {
-    console.error('restore', e);
     for (const c of COLLECTIONS) state[c] = before[c];
     state.meta = before.meta;
     renderAll();
-    await showNotice(tr('restore.failed', { error: e?.message || String(e) }));
-    return;
+    throw e;
   }
   updateAuditBadge();
   state.undoStack = [];
+  updateUndoButton();
   state.activeDocId = state.docs[0]?.id || null;
   state.activeSegId = null;
   state.pendingSel = null;
   renderAll();
-  showToast(tr('toast.restored'), 'success');
+}
+
+// ========================================================
+// DEMO (?demo)
+// ========================================================
+// The demo project is a backup of the analysis built by tools/make-demo.cjs from the fictional practice data
+// (app/demo/demo-{ja,en}.js, loaded with a <script> only in demo mode, so file:// works too).
+function loadDemoData(lang) {
+  return new Promise((resolve, reject) => {
+    if (window.TA_DEMO?.[lang]) { resolve(window.TA_DEMO[lang]); return; }
+    const s = document.createElement('script');
+    s.src = `app/demo/demo-${lang}.js`;
+    s.onload = () => (window.TA_DEMO?.[lang] ? resolve(window.TA_DEMO[lang]) : reject(new Error('demo data')));
+    s.onerror = () => reject(new Error('demo data'));
+    document.head.appendChild(s);
+  });
+}
+// Fills the demo database with the demo project in the interface language (first visit, or "Start the demo again")
+async function startDemo() {
+  const up = upgradeProjectData(await loadDemoData(LANG === 'ja' ? 'ja' : 'en'));
+  if (up.error) throw new Error(up.error);
+  discardPendingSaves();
+  await settleSaves();
+  await installProject(sanitizeProjectData(up.data));
+}
+function setupDemo() {
+  const banner = document.getElementById('demoBanner');
+  if (!DEMO_MODE || !banner) return;
+  banner.classList.remove('hidden');
+  banner.classList.add('flex');
+  document.title = `${tr('demo.title')} · ${document.title}`;
+  document.getElementById('demoResetBtn').onclick = async () => {
+    if (!await askConfirm(tr('demo.resetConfirm'))) return;
+    try { await startDemo(); showToast(tr('demo.resetDone'), 'success'); } catch (e) { await showNotice(tr('demo.failed', { error: e?.message || String(e) })); }
+  };
 }
 async function resetProject() {
   if (!await askConfirm(tr('reset.confirm1'), { danger: true })) return;
@@ -319,36 +361,43 @@ async function resetProject() {
 // ========================================================
 // LAYOUT: one resizable left column shared by every tab
 // ========================================================
-const LEFT_W = { def: 272, min: 200, max: 480 };
-function applyLeftWidth(px) {
-  const w = Math.max(LEFT_W.min, Math.min(LEFT_W.max, Math.round(px)));
-  document.documentElement.style.setProperty('--left-w', `${w}px`);
+// Resizable columns: the left column (shared by every tab) and tab 1's right column. Each width is a CSS variable,
+// remembered per browser; double-click a border to go back to the default.
+const COLS = {
+  left: { def: 272, min: 200, max: 480, cssVar: '--left-w', key: 'ta_left_w', dir: 1 },
+  right: { def: 320, min: 260, max: 560, cssVar: '--right-w', key: 'ta_right_w', dir: -1 } // dragged from its left edge
+};
+function applyColWidth(side, px) {
+  const c = COLS[side];
+  const w = Math.max(c.min, Math.min(c.max, Math.round(px)));
+  document.documentElement.style.setProperty(c.cssVar, `${w}px`);
   return w;
 }
 function setupColumnResize() {
-  const saved = Number(lsGet('ta_left_w')) || LEFT_W.def;
-  applyLeftWidth(saved);
+  for (const side of Object.keys(COLS)) applyColWidth(side, Number(lsGet(COLS[side].key)) || COLS[side].def);
   document.querySelectorAll('.col-resizer').forEach(h => {
+    const side = h.dataset.side === 'right' ? 'right' : 'left', c = COLS[side];
     h.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
       e.preventDefault();
       const col = h.parentElement;
       const startX = e.clientX, startW = col.getBoundingClientRect().width;
+      const widthAt = (/** @type {PointerEvent} */ ev) => startW + c.dir * (ev.clientX - startX);
       h.setPointerCapture(e.pointerId);
       h.classList.add('dragging'); document.body.classList.add('col-resizing');
-      const move = (/** @type {PointerEvent} */ ev) => applyLeftWidth(startW + ev.clientX - startX);
+      const move = (/** @type {PointerEvent} */ ev) => applyColWidth(side, widthAt(ev));
       const up = (/** @type {PointerEvent} */ ev) => {
         try { h.releasePointerCapture(e.pointerId); } catch (err) { /* already released */ }
         h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
         h.classList.remove('dragging'); document.body.classList.remove('col-resizing');
         // a cancelled drag (the browser took the pointer) keeps the width it had reached
-        const w = ev.type === 'pointercancel' ? Math.round(col.getBoundingClientRect().width) : applyLeftWidth(startW + ev.clientX - startX);
-        lsSet('ta_left_w', w);
+        const w = ev.type === 'pointercancel' ? Math.round(col.getBoundingClientRect().width) : applyColWidth(side, widthAt(ev));
+        lsSet(c.key, w);
       };
       h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
     });
     h.addEventListener('dblclick', () => {
-      applyLeftWidth(LEFT_W.def);
-      lsRemove('ta_left_w');
+      applyColWidth(side, c.def);
+      lsRemove(c.key);
     });
   });
 }
@@ -619,6 +668,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   updateUndoButton();
   setInterval(renderLastBackup, 60000); // keep "… ago" current
   await checkProjectIntegrity({ repair: true });
-  if (!state.meta.name && !state.docs.length) openProjectModal();
+  if (DEMO_MODE) {
+    setupDemo();
+    if (!state.docs.length) { try { await startDemo(); } catch (e) { console.error(e); await showNotice(tr('demo.failed', { error: e?.message || String(e) })); } }
+  } else if (!state.meta.name && !state.docs.length) openProjectModal();
   window.taReady = true; // start-up finished (the browser tests wait for this)
 });

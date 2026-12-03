@@ -5,14 +5,14 @@ re-run it after a change (`-- --check` reports whether this file is out of date)
 Every change is stored through `saveChange(ops, entries)` (records and log entries in one transaction), except the
 exceptions listed below.
 
-**54 units** that write, log or record an Undo step; 16 of them record an Undo step (themselves or through a function they call).
+**55 units** that write, log or record an Undo step; 16 of them record an Undo step (themselves or through a function they call).
 
 | Flag | Units | Meaning |
 |---|---|---|
 | `split-write` | 1 | more than one write in the unit (saveChange, recordLog, dbPut …): records and their entry can end up stored apart |
 | `mutate-first` | 11 | changes `state` (or a record it then stores) in memory before the write: if the browser refuses the write, memory and database differ |
 | `direct-write` | 1 | writes outside saveChange (dbPut / saveMeta): one record, no entry, not undoable |
-| `no-log` | 7 | writes project data and logs nothing, here or in a unit it calls: check whether the change is interpretive (draft saves, layout and bookkeeping are fine) |
+| `no-log` | 8 | writes project data and logs nothing, here or in a unit it calls: check whether the change is interpretive (draft saves, layout and bookkeeping are fine) |
 | `no-key` | 0 | a log entry without a message key (`ak`): its text is not shown in the chosen language |
 
 Every flag is an exception allowed on purpose (`ALLOWED` in the script; `--rules`, run by npm test, fails on any other):
@@ -22,7 +22,7 @@ Every flag is an exception allowed on purpose (`ALLOWED` in the script; `--rules
 | `coding.js clearParticipantInSelection` | `no-log` | speaker bookkeeping (like tagging on import), not an interpretive change |
 | `coding.js renderSegmentPanel bindPendingCommit(memo)` | `mutate-first` `no-log` | a text field: the typed text is set in memory first, so a re-render right after shows it; memos are the researcher's own writing, not logged |
 | `coding.js setupCodingEvents bindPendingCommit(docNote)` | `mutate-first` | a text field: the typed text is set in memory first, so a re-render right after shows it |
-| `revise.js applyRevision` | `mutate-first` | a whole-project write (dbReplaceProject, one transaction); memory is put back if it fails |
+| `revise.js applyRevisions` | `mutate-first` | a whole-project write (dbReplaceProject, one transaction); memory is put back if it fails |
 | `themes.js bindThemeCards bindPendingCommit(nameEl)` | `mutate-first` | a text field: the typed text is set in memory first, so a re-render right after shows it |
 | `themes.js bindThemeCards bindPendingCommit(box)` | `mutate-first` | a text field: the typed text is set in memory first, so a re-render right after shows it |
 | `themes.js moveTheme` | `no-log` | the order of themes on the board is layout |
@@ -34,7 +34,7 @@ Every flag is an exception allowed on purpose (`ALLOWED` in the script; `--rules
 | `export.js renderNarrativeEditor bindPendingCommit(ta)` | `mutate-first` | a text field: the typed text is set in memory first, so a re-render right after shows it |
 | `refi-qda.js importQdpx` | `mutate-first` | the import is built inside 'state' (it looks up what it added as it goes), stored in one saveChange; memory is put back if that fails |
 | `app.js checkProjectIntegrity` | `mutate-first` | the start-up repair, written as a whole project (dbReplaceProject); if that fails, the next start repairs again |
-| `app.js restoreProject` | `mutate-first` | a whole-project write (dbReplaceProject, one transaction); memory is put back if it fails |
+| `app.js installProject` | `mutate-first` `no-log` | a whole-project write (dbReplaceProject, one transaction); memory is put back if it fails (Restore, the demo); the entry comes from the caller (Restore: log.restored; the demo starts with its own record) |
 | `app.js resetProject` | `mutate-first` `no-log` | empties the whole project (dbReplaceProject) and then memory; the record goes with everything else |
 
 ## app/js/importers.js (1)
@@ -72,8 +72,8 @@ Every flag is an exception allowed on purpose (`ALLOWED` in the script; `--rules
 
 | Line | In | Trigger | Writes | Log entries (category · key) | Undo | Calls | Flags |
 |---|---|---|---|---|---|---|---|
-| 56 | `applyRevision` |  | dbReplaceProject | familiarisation · `log.docRevised` | undo.revise |  | `mutate-first` |
-| 325 | `downloadDocText` |  |  | system · `log.textDownloaded` |  |  |  |
+| 59 | `applyRevisions` |  | dbReplaceProject | familiarisation · `log.docRevised` | undo.revise |  | `mutate-first` |
+| 346 | `downloadDocText` |  |  | system · `log.textDownloaded` |  |  |  |
 
 ## app/js/themes.js (10)
 
@@ -130,7 +130,7 @@ Every flag is an exception allowed on purpose (`ALLOWED` in the script; `--rules
 | 280 | `downloadQdpx` |  |  | system · `log.refiExported` |  |  |  |
 | 293 | `importQdpx` |  | saveChange(codes, themes, docs, segments, ptags, participants) | import · `log.refiImported`<br>journal · `jt.memo` | undo.refiImport |  | `mutate-first` |
 
-## app/js/app.js (6)
+## app/js/app.js (7)
 
 | Line | In | Trigger | Writes | Log entries (category · key) | Undo | Calls | Flags |
 |---|---|---|---|---|---|---|---|
@@ -138,6 +138,7 @@ Every flag is an exception allowed on purpose (`ALLOWED` in the script; `--rules
 | 113 | `checkProjectIntegrity` |  | dbReplaceProject | system · `log.integrityRepaired` |  |  | `mutate-first` |
 | 137 | `backupProject` |  | saveChange(meta) |  |  | checkProjectIntegrity |  |
 | 163 | `backupWithoutTexts` |  | saveChange(meta) | system · `log.backupSplit` |  |  |  |
-| 252 | `restoreProject` |  | dbReplaceProject | system · `log.restored` |  |  | `mutate-first` |
-| 298 | `resetProject` |  | dbReplaceProject |  |  |  | `mutate-first` `no-log` |
+| 252 | `restoreProject` |  |  | system · `log.restored` |  | installProject |  |
+| 280 | `installProject` |  | dbReplaceProject |  |  |  | `mutate-first` `no-log` |
+| 340 | `resetProject` |  | dbReplaceProject |  |  |  | `mutate-first` `no-log` |
 

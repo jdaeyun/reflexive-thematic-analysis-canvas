@@ -54,6 +54,10 @@
     <h2 id="start">Try it with practice data</h2>
     <div class="meta"><span>⏱ About 15 minutes</span><span>📁 Fictional practice data</span><span>🖥 In a desktop browser</span></div>
     <p>A quick round through the four tabs with a small fictional dataset: three interviews and a short survey about working night shifts. Each step is described in full in the sections below. The codes and themes you make here are only for trying the app, not a model analysis.</p>
+    <div class="box note">
+      <div class="box-title">🧪 Or look around the demo first</div>
+      <p><a href="../ta_canvas.html?demo">The demo</a> opens the same practice data already analysed: coded, with themes, a map, a write-up and journal entries. It is a fictional example for seeing what each tab holds, not a model analysis. It is kept apart from your own project (its own storage), so change anything; <span class="ui">Start the demo again</span> puts it back. In the offline version, double-click <code>demo.html</code>.</p>
+    </div>
     <ul>
       <li>The practice data: <a href="../practice-data-en.zip">practice-data-en.zip</a> — <code>interview_P01.txt</code>, <code>interview_P02.txt</code>, <code>interview_P03.txt</code> (three people who work nights in a hospital or a care home) and <code>survey.csv</code> (ten people: age group, role, shift pattern and two free-text questions). Every person, workplace and answer is invented; the offline .zip has the same files under <code>samples/tutorial/en/</code>.</li>
       <li>The app: <a href="../ta_canvas.html">Open the app</a>, or unzip the offline version from the <a href="https://github.com/jdaeyun/reflexive-thematic-analysis-canvas/releases">releases page</a> and double-click <code>ta_canvas.html</code>. The two keep separate data: a project made in one does not appear in the other (move it with Backup and Restore).</li>
@@ -105,13 +109,13 @@
       <tr><td>↶</td><td>Undo (<kbd>Ctrl</kbd>+<kbd>Z</kbd>): up to 20 larger changes such as deleting, merging, splitting or importing. Only that change is undone: coding and other work done after it stays. Deleting a code, a theme, a participant or a journal entry does not ask first: a message says what was deleted, with an <span class="ui">Undo</span> button. Undo lasts until the page is closed, so removing a document still asks first.</td></tr>
       <tr><td>Last backup</td><td>A quiet note of how long ago you last backed up.</td></tr>
       <tr><td><span class="ui">Backup</span></td><td>Saves the whole project as a <code>.json</code> file.</td></tr>
-      <tr><td>Gear</td><td>Language, Coding highlights, Restore backup, New / Reset.</td></tr>
+      <tr><td>Gear</td><td>Language, Coding highlights, Backup without document texts…, Restore backup, Guide, About &amp; updates, New / Reset.</td></tr>
     </table></div>
-    <p>Drag the edge of the left column to change its width (double-click to reset). The width is shared by every tab.</p>
+    <p>Drag the edge of the left column to change its width (double-click to reset); the width is shared by every tab. In tab 1 the right column (selection, extract, codes) can be widened or narrowed the same way, from its left edge.</p>
 
     <figure class="medium">
       <img src="../assets/img/en/setup.webp" width="680" height="520" loading="lazy" alt="The Project setup dialog: project name, research question, an explanation of the approach, and an optional section for positioning and data preparation.">
-      <figcaption>Project setup. <span class="ui">Positioning and data preparation</span> (theoretical assumptions, inductive ↔ deductive, semantic ↔ latent, data preparation) is optional but helps when you write your methods section. You can change it at any time; changes are logged.</figcaption>
+      <figcaption>Project setup. <span class="ui">Positioning and data preparation (optional, for reporting)</span> (theoretical assumptions, inductive ↔ deductive, semantic ↔ latent, data preparation) is optional but helps when you write your methods section. You can change it at any time; changes are logged.</figcaption>
     </figure>
     <h2 id="files">Supported files</h2>
     <div class="table-wrap"><table>
@@ -181,7 +185,7 @@
     <ul>
       <li>Change the <strong>name, description and colour</strong>.</li>
       <li><strong>Merge</strong>: choose a target and save. Every extract moves to the target and this code disappears.</li>
-      <li><strong>Split…</strong>: tick extracts and name the code they should carry (new or existing). Options: <span class="ui">Put the code in the same theme(s)</span> and <span class="ui">Also keep the original code on the ticked extracts</span>.</li>
+      <li><strong>Split…</strong>: tick extracts and name the code they should carry (new or existing). Options: <span class="ui">Put the code in the same theme(s)</span> and <span class="ui">Also keep the original code on the ticked extracts (copy instead of move)</span>.</li>
       <li><strong>Delete</strong>: extracts with no other code are removed too.</li>
       <li><strong>Why?</strong> (optional): kept in the analysis record as the reason for a rename, merge, split or delete.</li>
     </ul>
@@ -211,10 +215,10 @@
       <figcaption>The theme board, shown here after reviewing and defining. At first, a name and some codes are all a theme needs.</figcaption>
     </figure>
     <h3>Extract filter</h3>
-    <p><span class="ui">Extracts from everyone</span>, above the code list in tab 1 and the code pool in tab 2, narrows extracts to one attribute value (e.g. Role: Care worker) or one participant, in the code list, theme cards and full-text search. It is for reading across groups: counts, the theme structure and exports are not affected. Attributes help you read accounts in their context; the filter is not a way to show or test differences between groups, and themes are not explained by variables such as age or role.</p>
+    <p><span class="ui">Extracts from everyone</span>, above the code list in tab 1 and the code pool in tab 2, narrows extracts to one attribute value (e.g. Role: Care worker) or one participant, in the code list, theme cards and full-text search. It is for reading particular groups' or participants' accounts in their context: counts, the theme structure and exports are not affected. Attributes help you read accounts in their context; the filter is not a way to show or test differences between groups, and themes are not explained by variables such as age or role.</p>
     <figure>
       <img src="../assets/img/en/filter.webp" width="900" height="620" loading="lazy" alt="The extract filter set to Role: Care worker: the code pool and the theme card now show only care workers' extracts.">
-      <figcaption>The extract filter: read extracts by attribute (age group, role …) or one participant at a time.</figcaption>
+      <figcaption>The extract filter: read the extracts of people with one attribute (age group, role …), or of one participant, in their context.</figcaption>
     </figure>
     <h3>Gentle hints</h3>
     <p>Theme names (in the phase 5 section), subthemes (when a theme has them) and the number of themes (above the board, once reviewing has begun) come with questions rather than numerical rules of thumb. A theme marked defined without a definition gets a small hint on its card. Hints never block anything.</p>
@@ -231,7 +235,7 @@
     </figure>
     <h2 id="tab3">Tab 3 Record &amp; Journal</h2>
     <h3>Analysis record (automatic)</h3>
-    <p>Imports; codes created, renamed, merged, split and deleted; themes created and changed, with their status; review notes and definitions; speaker tags; project setup changes; key extracts marked or unmarked (★); and single coding actions — each with a time stamp and the researcher's name. By default the list shows interpretive decisions only, without single coding actions. <span class="ui">Add a note</span> attaches a later note to any entry.</p>
+    <p>Imports; codes created, renamed, merged, split and deleted; themes created and changed, with their status; review notes and definitions; speaker tags; project setup changes; key extracts marked or unmarked (★); and single coding actions — each with a time stamp and the researcher's name. By default the list shows interpretive decisions only, without single coding actions. <span class="ui">Add a note</span> attaches a later note to an interpretive decision (not to journal entries, single coding actions or system entries; one note per entry).</p>
     <figure>
       <img src="../assets/img/en/audit.webp" width="1440" height="860" loading="lazy" alt="The analysis record: journal entries and records of theme and code changes in time order. The journal input is on the left.">
       <figcaption>Analysis record and reflexive journal. Interpretive decisions and journal entries become Appendix A in the write-up.</figcaption>
@@ -335,12 +339,12 @@
     <details class="faq"><summary>Is my data sent anywhere?</summary><p>No. Even the online version only loads the app; your data is never sent. It is stored only in your browser.</p></details>
     <details class="faq"><summary>Can it calculate inter-coder agreement (e.g. kappa)?</summary><p>No. In reflexive TA coding is interpretive, and agreement is not a marker of quality (Braun &amp; Clarke, 2019, 2022). If you need agreement for a codebook approach, use other software.</p></details>
     <details class="faq"><summary>Can AI code or summarise my data?</summary><p>No, by design. Reading and interpreting the data is the researcher's work.</p></details>
-    <details class="faq"><summary>I need prevalence in my paper. Can I get it?</summary><p>Tick <span class="ui">Include prevalence</span> in the Writing up tab to export participants per theme and the theme × participant table (the numbers of extracts and codes in the summary, and the counts in the participant table and code list, appear only then too). Reflexive TA does not justify themes by frequency, so consider whether it serves your argument first.</p></details>
+    <details class="faq"><summary>I need prevalence in my paper. Can I get it?</summary><p>Tick <span class="ui">Include prevalence (participants per theme, theme × participant table)</span> in the Writing up tab to export participants per theme and the theme × participant table (the numbers of extracts and codes in the summary, and the counts in the participant table and code list, appear only then too). Reflexive TA does not justify themes by frequency, so consider whether it serves your argument first.</p></details>
     <details class="faq"><summary>Does it work on a tablet or phone?</summary><p>It will display. Codes can be added to themes without dragging, but coding relies on selecting text, so a desktop browser is recommended.</p></details>
     <details class="faq"><summary>Can I work on several projects?</summary><p>One browser holds one project. Switch with Backup and Restore, or use a different browser for each project.</p></details>
     <details class="faq"><summary>The highlights on coded text are too bright.</summary><p>Under the gear menu, set <span class="ui">Coding highlights</span> to <span class="ui">Soft (easier on the eyes)</span> or <span class="ui">Underline only</span>. It changes only how highlights look, not your data or the colours of your codes.</p></details>
     <details class="faq"><summary>My text shows garbled characters.</summary><p>.txt and .csv files are detected as UTF-8, UTF-16 or Shift_JIS. If text is still garbled, re-save the file as UTF-8 and import it again.</p></details>
-    <details class="faq"><summary>How do I correct an imported text?</summary><p>Use <a href="#correct">Correct the text</a> (the pencil above the text): find and replace, edit the text, or choose a corrected file. The coding is carried over, and the reason for the correction goes into the analysis record: every change to the data has a reason on record. <span class="ui">Download the text</span> gives you the corrected version as a file.</p></details>
+    <details class="faq"><summary>How do I correct an imported text?</summary><p>Use <a href="#correct">Correct the text</a> (the pencil above the text): find and replace, edit the text, or choose a corrected file. The coding is carried over, and the reason for the correction goes into the analysis record: every change to the data has a reason on record. <span class="ui">Download the text (.txt)</span> gives you the corrected version as a file.</p></details>
     <details class="faq"><summary>Where do I report a bug or suggest a feature?</summary><p>In <a href="https://github.com/jdaeyun/reflexive-thematic-analysis-canvas/issues">GitHub Issues</a>. Feedback from qualitative researchers is especially welcome.</p></details>
 
     <div class="pager">

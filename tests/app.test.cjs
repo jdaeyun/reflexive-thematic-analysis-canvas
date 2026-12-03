@@ -1306,19 +1306,25 @@ test('find and replace across every document: one review, coding carried over, e
     const count = document.getElementById('textEditCount').textContent;
     document.getElementById('textEditNext').click();
     await new Promise(res => setTimeout(res, 50));
+    commitUndo();
+    const steps = state.undoStack.length;
     const t = document.querySelector('input[name="reviseReason"][value="transcription"]'); t.checked = true; t.dispatchEvent(new Event('change', { bubbles: true }));
     document.getElementById('reviseOk').click();
     await new Promise(res => setTimeout(res, 300));
-    return {
+    const out = {
       count, texts: state.docs.map(d => d.text), seg: state.segments[0].text,
-      logs: state.logs.filter(l => l.ak === 'log.docRevised').length, undo: state.undoStack.length
+      logs: state.logs.filter(l => l.ak === 'log.docRevised').length, undo: state.undoStack.length - steps
     };
+    await performUndo(); // one step brings both documents back
+    out.undone = state.docs.map(d => d.text);
+    return out;
   });
   assert.match(r.count, /3/);
   assert.ok(r.texts.every(t => !t.includes('Tanaka') && t.includes('[nurse]')));
   assert.equal(r.seg, 'told me to wait.');
   assert.equal(r.logs, 2);
-  assert.ok(r.undo >= 2, 'a transcription correction can be undone');
+  assert.equal(r.undo, 1, 'every document in one Undo step');
+  assert.ok(r.undone.every(t => t.includes('Tanaka') && !t.includes('[nurse]')), 'Undo brings back both documents');
   await close();
 });
 
@@ -1379,5 +1385,97 @@ test('a CSV date / time column is not ticked as text or attribute', async () => 
   assert.deepEqual(r.text, [2]);
   assert.deepEqual(r.attr, []);
   assert.match(r.info, /Timestamp/);
+  await close();
+});
+
+test('a missed pseudonym replaced in two documents is applied once to the record and writing (not twice)', async () => {
+  const { page, close } = await openApp();
+  const r = await page.evaluate(async () => {
+    const mk = async (name, raw) => { const { text, blocks } = textToDoc(raw); return addDocument({ name, kind: 'txt', encoding: 'UTF-8', text, blocks }); };
+    const d1 = await mk('a.txt', 'P1: Tanaka helped.');
+    await mk('b.txt', 'P2: Tanaka was there.');
+    const c = await makeCode('Help');
+    await applyCodeToRange(c.id, { docId: d1.id, s: 4, e: 18 });
+    await recordLog({ category: 'journal', ak: 'jt.memo', detail: 'Tanaka seems central.' });
+    const plans = planEdits(state.docs.map(d => ({ doc: d, text: replaceAllIn(d.text, 'Tanaka', 'Mr Tanaka (P3)') })));
+    await applyRevisions(plans, 'pseudonym', '', { replaceInWritings: true });
+    return {
+      texts: state.docs.map(d => d.text),
+      journal: state.logs.find(l => l.ak === 'jt.memo').detail,
+      coded: state.logs.filter(l => l.ak === 'log.coded').map(l => l.detail).join(' ')
+    };
+  });
+  assert.deepEqual(r.texts, ['P1: Mr Tanaka (P3) helped.', 'P2: Mr Tanaka (P3) was there.']);
+  assert.equal(r.journal, 'Mr Tanaka (P3) seems central.');
+  assert.ok(!/Mr Mr|\(P3\) \(P3\)/.test(r.coded), r.coded);
+  await close();
+});
+
+test('an edit with empty lines and trailing spaces is read like an import (text and blocks agree)', async () => {
+  const { page, close } = await openApp();
+  const r = await page.evaluate(async () => {
+    const { text, blocks } = textToDoc('P1: one\nP1: two');
+    const doc = await addDocument({ name: 'a.txt', kind: 'txt', encoding: 'UTF-8', text, blocks });
+    const [plan] = planEdits([{ doc, text: 'P1: one  \n\n\nP1: two, changed' }]);
+    await applyRevisions([plan], 'transcription');
+    return { text: doc.text, blocks: doc.blocks.map(b => doc.text.slice(b.s, b.e)) };
+  });
+  assert.equal(r.text, 'P1: one\nP1: two, changed');
+  assert.deepEqual(r.blocks, ['P1: one', 'P1: two, changed']);
+  await close();
+});
+
+// ---- Demo and layout ----
+
+test('the demo (?demo) opens a fictional analysis in its own database; the own project is untouched', async () => {
+  const context = await newContext();
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(`${APP_URL}?demo`);
+  await page.waitForFunction(() => window.taReady === true);
+  const demo = await page.evaluate(() => ({
+    db: TA_DB_NAME, docs: state.docs.length, codes: state.codes.length, themes: state.themes.length,
+    banner: !document.getElementById('demoBanner').classList.contains('hidden'), rules: checkInvariants(state)
+  }));
+  assert.equal(demo.db, 'ReflexiveThematicAnalysisCanvasDB_demo');
+  assert.ok(demo.docs >= 4 && demo.codes >= 10 && demo.themes >= 3, JSON.stringify(demo));
+  assert.ok(demo.banner);
+  assert.deepEqual(demo.rules, []);
+  // a change, then "Start the demo again" puts it back
+  const again = await page.evaluate(async () => {
+    const n = state.codes.length;
+    await deleteCode(state.codes[0].id);
+    document.getElementById('demoResetBtn').click();
+    await new Promise(r => setTimeout(r, 800));
+    return { before: n, after: state.codes.length };
+  });
+  assert.equal(again.after, again.before);
+  // the researcher's own project (same browser, no ?demo) is still empty
+  const own = await context.newPage();
+  await own.goto(APP_URL);
+  await own.waitForFunction(() => window.taReady === true);
+  const mine = await own.evaluate(() => ({ db: TA_DB_NAME, docs: state.docs.length, banner: !document.getElementById('demoBanner').classList.contains('hidden') }));
+  assert.deepEqual(mine, { db: 'ReflexiveThematicAnalysisCanvasDB', docs: 0, banner: false });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the right column of tab 1 can be resized by dragging its border, and double-click resets it', async () => {
+  const { page, close } = await openApp();
+  await page.evaluate(() => switchTab('code'));
+  const h = await page.locator('.col-resizer-right').boundingBox();
+  const before = await page.evaluate(() => document.querySelector('.right-col').getBoundingClientRect().width);
+  await page.mouse.move(h.x + h.width / 2, h.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(h.x + h.width / 2 - 80, h.y + 200, { steps: 4 });
+  await page.mouse.up();
+  const after = await page.evaluate(() => ({ w: document.querySelector('.right-col').getBoundingClientRect().width, saved: lsGet('ta_right_w') }));
+  assert.ok(Math.abs(after.w - (before + 80)) <= 2, `${before} → ${after.w}`);
+  assert.equal(Number(after.saved), Math.round(after.w));
+  await page.dblclick('.col-resizer-right');
+  const reset = await page.evaluate(() => ({ w: document.querySelector('.right-col').getBoundingClientRect().width, saved: lsGet('ta_right_w') }));
+  assert.equal(Math.round(reset.w), 320);
+  assert.equal(reset.saved, null);
   await close();
 });

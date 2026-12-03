@@ -84,6 +84,10 @@ body.journal-open > main { margin-right: 25rem; }
 :root { --left-w: 17rem; }
 .left-col { width: var(--left-w); flex-shrink: 0; position: relative; }
 .col-resizer { position: absolute; top: 0; right: -3px; width: 6px; height: 100%; cursor: col-resize; z-index: 15; }
+/* Tab 1's right column (selection, extract, codes): its own width, resized from its left edge */
+:root { --right-w: 20rem; }
+.right-col { width: var(--right-w); flex-shrink: 0; position: relative; }
+.col-resizer-right { right: auto; left: -3px; }
 .col-resizer:hover, .col-resizer.dragging { background: rgba(99, 102, 241, 0.35); }
 body.col-resizing { cursor: col-resize; user-select: none; }
 .center-col { max-width: 64rem; margin-left: auto; margin-right: auto; width: 100%; }
